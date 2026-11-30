@@ -711,6 +711,28 @@ function updateSparkAxis(now) {
 updateSparkAxis();
 setInterval(() => updateSparkAxis(), 3600000);
 
+// 「今天这条分时线是否已在生成」——开盘换日体检与烤库首绘闸门共用的总闸（mkt 为
+// 市场 ID：us/hk/kr/jp/au，其余全部按 A 股口径）。开市中必在；A股/港股午休、日股午休、
+// 金交所夜盘已收而日盘未开等间歇里今天这条线也已有半截，旧全天线同样要让位；周末与
+// 次晨开盘前不在——那时上一交易日的全天线正是该显示的。韩股/日股按首尔/东京时钟
+//（其分时行从各自开盘起画），美股按纽约时钟，A股/港股/黄金按上海时钟。
+function todayLineActive(mkt) {
+  const tz = mkt === 'us' ? 'America/New_York' : mkt === 'hk' ? 'Asia/Hong_Kong'
+    : mkt === 'kr' ? 'Asia/Seoul' : mkt === 'jp' ? 'Asia/Tokyo' : 'Asia/Shanghai';
+  const d = new Date(new Date().toLocaleString('en-US', { timeZone: tz }));
+  const wd = d.getDay(), t = d.getHours() * 60 + d.getMinutes();
+  const wk = wd >= 1 && wd <= 5;
+  if (mkt === 'kr' || mkt === 'jp') return wk && t >= 540;
+  if (mkt === 'us') return wk && t >= 570;
+  if (mkt === 'au') {
+    if (wd === 0) return false;                      // 周日全天无今天的线
+    if (t < 150) return wd === 6 || wd >= 2;         // 凌晨夜盘延续（周六凌晨=周五夜的尾巴；周一凌晨无）
+    if (t < 540) return wd >= 2 && wd <= 5;          // 周二~五凌晨收市后：今天的线已有昨夜整段
+    return wk;                                       // 周一~五：日盘起、日盘收后、20:00 起新夜盘
+  }
+  return wk && t >= 570;                             // A 股 / 港股：09:30 起当天算「已在生成」
+}
+
 function applyData(d) {
   DATA = d.funds || [];
   document.getElementById('updated').textContent = '更新于 ' + (d.updated || '—');
@@ -722,9 +744,9 @@ function applyData(d) {
   window.__SPARK_PRE = window.__SPARK_PRE || {};
   window.__SPARK_LEN = window.__SPARK_LEN || {};
   window.__SPARK_PTS = {};
-  [['spark-ndx', '纳指100', 390, 0], ['spark-spx', '标普500', 390, 1], ['spark-sh', '上证指数', 240, 1], ['spark-cyb', '创业板指', 240, 1],
-   ['spark-hs', '恒生科技', 330, 1], ['spark-au', '黄金9999', 780, 1],
-   ['spark-kr', '韩国综合', 390, 1], ['spark-jp', '日经225', 330, 1]].forEach(([id, name, slots, fb]) => {
+  [['spark-ndx', '纳指100', 390, 0, 'us'], ['spark-spx', '标普500', 390, 1, 'us'], ['spark-sh', '上证指数', 240, 1, 'cn'], ['spark-cyb', '创业板指', 240, 1, 'cn'],
+   ['spark-hs', '恒生科技', 330, 1, 'hk'], ['spark-au', '黄金9999', 780, 1, 'au'],
+   ['spark-kr', '韩国综合', 390, 1, 'kr'], ['spark-jp', '日经225', 330, 1, 'jp']].forEach(([id, name, slots, fb, mkt]) => {
     const m = mi[name], q = (d.index_quotes || {})[name];
     // 末位 fb：昨收兜底开关。「点位-涨跌额」是指数口径，只对曲线同为指数口径的卡片安全；
     // 纳指100 分时是 QQQ 口径（无兜底），烤库丢了 pre 就宁可不画底图——
@@ -736,6 +758,11 @@ function applyData(d) {
     // 之后每 5 秒由实时报价 paintQuote 刷新）——昨收基准只管虚线，不再影响红绿
     window.__SPARK_UP = window.__SPARK_UP || {};
     if (q && q.change != null) window.__SPARK_UP[id] = q.change >= 0;
+    // 烤库首绘闸门：「今天这条线已在生成」的市场，首帧不画烤库线。开盘市场载入时
+    // 烤库多半还挂着上一交易日的全天线、或上游截断的半截线，画上去几十毫秒后就被
+    // 实时插件的换日体检清掉——访客先看见旧线、再闪一下才出实时图。干脆留白，第一帧
+    // 实时分时（约 1 秒后）直接落位；收盘市场照旧画烤库线 = 昨天完整分时。
+    if (todayLineActive(mkt)) return;
     drawSpark(id, m && m.pts, ref, slots);
     window.__SPARK_LEN[id] = (m && m.pts || []).length;
     if (m && m.pts) window.__SPARK_PTS[id] = m.pts;
@@ -931,26 +958,8 @@ document.querySelectorAll('.chart-block').forEach(block => {
         return 240;
     }
   }
-  // 「今天这条分时线是否已在生成」——开盘换日体检的总闸。开市中必在；A股/港股午休、
-  // 日股午休、金交所夜盘已收而日盘未开等间歇里今天这条线也已有半截，旧全天线同样要让位；
-  // 周末与次晨开盘前不在——那时上一交易日的全天线正是该显示的。韩股/日股按首尔/东京
-  // 时钟（其分时行从各自开盘起画），美股按纽约时钟，A 股/港股/黄金按上海时钟。
-  function todayLineActive(m) {
-    const tz = m.mkt === 'us' ? 'America/New_York' : m.mkt === 'hk' ? 'Asia/Hong_Kong'
-      : m.mkt === 'kr' ? 'Asia/Seoul' : m.mkt === 'jp' ? 'Asia/Tokyo' : 'Asia/Shanghai';
-    const d = new Date(new Date().toLocaleString('en-US', { timeZone: tz }));
-    const wd = d.getDay(), t = d.getHours() * 60 + d.getMinutes();
-    const wk = wd >= 1 && wd <= 5;
-    if (m.mkt === 'kr' || m.mkt === 'jp') return wk && t >= 540;
-    if (m.mkt === 'us') return wk && t >= 570;
-    if (m.mkt === 'au') {
-      if (wd === 0) return false;                      // 周日全天无今天的线
-      if (t < 150) return wd === 6 || wd >= 2;         // 凌晨夜盘延续（周六凌晨=周五夜的尾巴；周一凌晨无）
-      if (t < 540) return wd >= 2 && wd <= 5;          // 周二~五凌晨收市后：今天的线已有昨夜整段
-      return wk;                                       // 周一~五：日盘起、日盘收后、20:00 起新夜盘
-    }
-    return wk && t >= 570;                             // A 股 / 港股：09:30 起当天算「已在生成」
-  }
+  // 「今天这条分时线是否已在生成」总闸（todayLineActive）定义在上方公共区：
+  // 烤库首绘（applyData）与这里的开盘换日体检用的是同一把尺子，口径不可能漂移。
   // 上海日期 YYYY-MM-DD：东财各路分时行的行首时间与腾讯 minute/query 的 date 字段都是
   // 东八区的钟（美股分时行同样北京时间、横跨北京零点），数据行自带的日期与它对表即可
   // 判这条线属于今天还是上一交易日。
@@ -963,7 +972,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
   // 清掉——今天的分时从最左侧第一根分钟重新起画。周末与次晨开盘前不调用（上一交易日
   // 的全天线正是该显示的）；午休、日盘收后等间歇照常体检（今天已有半截线）。
   function clearStaleBaked(m) {
-    if (!todayLineActive(m)) return;
+    if (!todayLineActive(m.mkt)) return;
     const pts = (window.__SPARK_PTS || {})[m.sparkId];
     const avail = sessionElapsedMin(m);
     if (pts && avail >= 0 && pts.length > avail + 10) {
@@ -1060,7 +1069,9 @@ document.querySelectorAll('.chart-block').forEach(block => {
       pct = prev > 0 ? chg / prev * 100 : NaN;
       hhmm = (f[31] || '').slice(0, 5);
     }
-    if (!isFinite(price) || !isFinite(pct) || !isFinite(chg)) return;
+    // 竞价/停牌窗口新浪会给 0.00 报价（2026-11-30 09:24 实测创业板指 0.00、-2443.96、
+    // -100.00%），不设防会盖掉上一交易日的正确收盘值，价格栏直接显示 -100%
+    if (!isFinite(price) || !isFinite(pct) || !isFinite(chg) || price <= 0) return;
     // 分时昨收基准：指数口径卡片用实时报价自带的昨收覆盖烤库值（服务器端链路即可出图）
     const livePrev = (m.code.indexOf('gb_') === 0) ? price - chg
       : (m.code.indexOf('gds_') === 0) ? parseFloat(f[7])
@@ -1244,7 +1255,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
       .then(j => {
         const parsed = parseTrends(j, m);   // { pts: 点位序列, day: 行自带交易日（可空） }
         const pts = parsed.pts;
-        const act = todayLineActive(m);     // 今天这条线已在生成（开市/午休/日盘收后…）
+        const act = todayLineActive(m.mkt);     // 今天这条线已在生成（开市/午休/日盘收后…）
         const avail = sessionElapsedMin(m); // 全天口径：午休、盘后间歇也给出「今日应有点数」
         const todayStr = shToday();
         // 开盘换日体检（升级）：上一交易日的线在「今天这条线已在生成」的任何时段都不得
