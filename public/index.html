@@ -126,6 +126,8 @@
   .quote-change.up { color: var(--up); }
   .quote-change.down { color: var(--down); }
   .quote-change.flat { color: var(--muted); }
+  /* 实时未落位时的「获取中」占位：缩成次要字号，实时首帧 paintQuote 会把类名改回 quote-price */
+  .quote-price.wait { font-size: 16px; font-weight: 600; color: var(--muted); }
   /* 指数日K线 */
   .kline-title { font-size: 15px; font-weight: 700; margin: 18px 0 10px; }
   .kline-note { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 8px; }
@@ -201,8 +203,8 @@
     <div class="quote-card" data-idx="纳指100">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot ndx"></span>纳斯达克100</div>
-        <div class="quote-price" id="price-ndx">—</div>
-        <div class="quote-change" id="change-ndx">—</div>
+        <div class="quote-price wait" id="price-ndx">获取中</div>
+        <div class="quote-change" id="change-ndx"></div>
       </div>
       <div class="quote-chart">
         <svg class="spark" id="spark-ndx" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -212,8 +214,8 @@
     <div class="quote-card" data-idx="标普500">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot spx"></span>标普500</div>
-        <div class="quote-price" id="price-spx">—</div>
-        <div class="quote-change" id="change-spx">—</div>
+        <div class="quote-price wait" id="price-spx">获取中</div>
+        <div class="quote-change" id="change-spx"></div>
       </div>
       <div class="quote-chart">
         <svg class="spark" id="spark-spx" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -224,8 +226,8 @@
     <div class="quote-card" data-idx="上证指数">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot sse"></span>上证指数</div>
-        <div class="quote-price" id="price-sh">—</div>
-        <div class="quote-change" id="change-sh">—</div>
+        <div class="quote-price wait" id="price-sh">获取中</div>
+        <div class="quote-change" id="change-sh"></div>
       </div>
       <div class="quote-chart">
         <svg class="spark" id="spark-sh" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -235,8 +237,8 @@
     <div class="quote-card" data-idx="创业板指">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot cyb"></span>创业板指</div>
-        <div class="quote-price" id="price-cyb">—</div>
-        <div class="quote-change" id="change-cyb">—</div>
+        <div class="quote-price wait" id="price-cyb">获取中</div>
+        <div class="quote-change" id="change-cyb"></div>
       </div>
       <div class="quote-chart">
         <svg class="spark" id="spark-cyb" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -246,8 +248,8 @@
     <div class="quote-card" data-idx="恒生科技">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot hst"></span>恒生科技</div>
-        <div class="quote-price" id="price-hs">—</div>
-        <div class="quote-change" id="change-hs">—</div>
+        <div class="quote-price wait" id="price-hs">获取中</div>
+        <div class="quote-change" id="change-hs"></div>
       </div>
       <div class="quote-chart">
         <svg class="spark" id="spark-hs" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -257,8 +259,8 @@
     <div class="quote-card" data-idx="黄金9999">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot au"></span>黄金Au99.99</div>
-        <div class="quote-price" id="price-au">—</div>
-        <div class="quote-change" id="change-au">—</div>
+        <div class="quote-price wait" id="price-au">获取中</div>
+        <div class="quote-change" id="change-au"></div>
       </div>
       <div class="quote-chart">
         <svg class="spark" id="spark-au" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -269,8 +271,8 @@
     <div class="quote-card" data-idx="韩国综合">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot kr"></span>韩国综合</div>
-        <div class="quote-price" id="price-kr">—</div>
-        <div class="quote-change" id="change-kr">—</div>
+        <div class="quote-price wait" id="price-kr">获取中</div>
+        <div class="quote-change" id="change-kr"></div>
       </div>
       <div class="quote-chart">
         <svg class="spark" id="spark-kr" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -280,8 +282,8 @@
     <div class="quote-card" data-idx="日经225">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot jp"></span>日经225</div>
-        <div class="quote-price" id="price-jp">—</div>
-        <div class="quote-change" id="change-jp">—</div>
+        <div class="quote-price wait" id="price-jp">获取中</div>
+        <div class="quote-change" id="change-jp"></div>
       </div>
       <div class="quote-chart">
         <svg class="spark" id="spark-jp" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
@@ -568,45 +570,6 @@ document.querySelectorAll('thead th[data-sort]').forEach(th => {
   });
 });
 
-function renderIndexQuotes(quotes) {
-  const conf = [
-    { key: '纳指100', priceId: 'price-ndx', changeId: 'change-ndx' },
-    { key: '标普500', priceId: 'price-spx', changeId: 'change-spx' },
-    { key: '上证指数', priceId: 'price-sh', changeId: 'change-sh' },
-    { key: '创业板指', priceId: 'price-cyb', changeId: 'change-cyb' },
-    { key: '恒生科技', priceId: 'price-hs', changeId: 'change-hs' },
-    { key: '黄金9999', priceId: 'price-au', changeId: 'change-au' },
-    { key: '韩国综合', priceId: 'price-kr', changeId: 'change-kr' },
-    { key: '日经225', priceId: 'price-jp', changeId: 'change-jp' },
-  ];
-  conf.forEach(({ key, priceId, changeId }) => {
-    const q = (quotes && quotes[key]) || null;
-    const priceEl = document.getElementById(priceId);
-    const changeEl = document.getElementById(changeId);
-    if (!priceEl || !changeEl) return;
-    const card = priceEl.closest('.quote-card');
-    if (!q || q.price === null || q.price === undefined) {
-      priceEl.textContent = '—';
-      priceEl.className = 'quote-price';
-      changeEl.textContent = '暂无数据';
-      changeEl.className = 'quote-change';
-      if (card) card.className = 'quote-card';
-      return;
-    }
-    const change = (q.change === null || q.change === undefined) ? 0 : q.change;
-    const pct = q.pct;
-    const cls = change > 0 ? 'up' : (change < 0 ? 'down' : 'flat');
-    priceEl.textContent = q.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    priceEl.className = 'quote-price';        // 点数固定黑色
-    let changeTxt = (change > 0 ? '+' : '') + change.toFixed(2);
-    if (pct !== null && pct !== undefined) {
-      changeTxt += '　' + (pct > 0 ? '+' : '') + pct.toFixed(2) + '%';
-    }
-    changeEl.textContent = changeTxt;
-    changeEl.className = 'quote-change ' + cls;
-  });
-}
-
 // 行情卡片常驻显示：指数筛选按钮只过滤基金表格，不看卡片
 function updateQuoteVisibility() {
   document.querySelectorAll('.quote-card').forEach(card => { card.style.display = ''; });
@@ -736,36 +699,28 @@ function todayLineActive(mkt) {
 function applyData(d) {
   DATA = d.funds || [];
   document.getElementById('updated').textContent = '更新于 ' + (d.updated || '—');
-  renderIndexQuotes(d.index_quotes);
-  // 分时底图：昨收基准优先用 scrape 烤库的同量纲值（__SPARK_PRE：纳指100=QQQ 口径、
-  // 标普/上证/创业板=指数口径）；实时报价落地后由报价自带的昨收字段覆盖（livePre 指数口径，
-  // QQQ 口径的纳指100除外）——零烤库也能靠服务器端实时链路直接出图
+  // 行情卡不再用烤库快照首绘（价格/涨跌/分时全部等实时链路第一帧落位，落位前保持
+  // 「获取中」占位与空白曲线）。烤库 index_quotes 在这里只做两件幕后播种：
+  // ① 分时虚线的昨收基准（__SPARK_PRE）：优先烤库同量纲值（纳指100=QQQ 口径、标普/
+  //    上证/创业板=指数口径）；实时报价落地后由报价自带的昨收覆盖（livePre 指数口径，
+  //    QQQ 口径的纳指100 除外）——零烤库也能靠服务器端实时链路直接出图；
+  // ② 分时线红绿记号（__SPARK_UP）：收盘态画上一交易日全天线时，颜色与当日涨跌同源。
   const mi = d.index_minutes || {};
   window.__SPARK_PRE = window.__SPARK_PRE || {};
   window.__SPARK_LEN = window.__SPARK_LEN || {};
+  window.__SPARK_UP = window.__SPARK_UP || {};
   window.__SPARK_PTS = {};
-  [['spark-ndx', '纳指100', 390, 0, 'us'], ['spark-spx', '标普500', 390, 1, 'us'], ['spark-sh', '上证指数', 240, 1, 'cn'], ['spark-cyb', '创业板指', 240, 1, 'cn'],
-   ['spark-hs', '恒生科技', 330, 1, 'hk'], ['spark-au', '黄金9999', 780, 1, 'au'],
-   ['spark-kr', '韩国综合', 390, 1, 'kr'], ['spark-jp', '日经225', 330, 1, 'jp']].forEach(([id, name, slots, fb, mkt]) => {
+  [['spark-ndx', '纳指100', 0], ['spark-spx', '标普500', 1], ['spark-sh', '上证指数', 1], ['spark-cyb', '创业板指', 1],
+   ['spark-hs', '恒生科技', 1], ['spark-au', '黄金9999', 1],
+   ['spark-kr', '韩国综合', 1], ['spark-jp', '日经225', 1]].forEach(([id, name, fb]) => {
     const m = mi[name], q = (d.index_quotes || {})[name];
     // 末位 fb：昨收兜底开关。「点位-涨跌额」是指数口径，只对曲线同为指数口径的卡片安全；
-    // 纳指100 分时是 QQQ 口径（无兜底），烤库丢了 pre 就宁可不画底图——
-    // 拿指数量纲基准怼上 QQQ 曲线会撑爆 y 轴、把曲线压成一条直线
+    // 纳指100 分时是 QQQ 口径（无兜底），烤库丢了 pre 就不播种基准——拿指数量纲基准
+    // 怼上 QQQ 曲线会撑爆 y 轴、把曲线压成一条直线
     const ref = (m && m.pre != null) ? m.pre
       : (fb && q && q.price != null && q.change != null ? q.price - q.change : null);
     if (ref != null) window.__SPARK_PRE[id] = ref;
-    // 分时线红绿：与价格栏同源的涨跌额符号（applyData 烤库首帧先记一次，
-    // 之后每 5 秒由实时报价 paintQuote 刷新）——昨收基准只管虚线，不再影响红绿
-    window.__SPARK_UP = window.__SPARK_UP || {};
     if (q && q.change != null) window.__SPARK_UP[id] = q.change >= 0;
-    // 烤库首绘闸门：「今天这条线已在生成」的市场，首帧不画烤库线。开盘市场载入时
-    // 烤库多半还挂着上一交易日的全天线、或上游截断的半截线，画上去几十毫秒后就被
-    // 实时插件的换日体检清掉——访客先看见旧线、再闪一下才出实时图。干脆留白，第一帧
-    // 实时分时（约 1 秒后）直接落位；收盘市场照旧画烤库线 = 昨天完整分时。
-    if (todayLineActive(mkt)) return;
-    drawSpark(id, m && m.pts, ref, slots);
-    window.__SPARK_LEN[id] = (m && m.pts || []).length;
-    if (m && m.pts) window.__SPARK_PTS[id] = m.pts;
   });
   render();
 }
@@ -810,6 +765,8 @@ document.querySelectorAll('.chart-block').forEach(block => {
          恒生科技（港股 rt_hkHSTECH）、黄金Au99.99（上金所 gds_AU9999）、
          日经225 / 韩国综合（两家免费源都没有活码，唯东财可取，随分时轮询刷新 tq）
    取数原则：有腾讯/新浪的先用腾讯/新浪，东财只当兜底或唯一源（见 fetchTrends 降级链）
+   首屏：行情卡先显「获取中」占位，实时链第一帧直接点亮（烤库 data.js 不再上行情卡，
+        只供基金净值表与指数日K）；实时链全断时卡片保持占位、曲线留白。
    行为：任一市场开盘时段每 5 秒刷新；全部收盘时不发请求；
         单次失败静默跳过（卡片保持原值），连挂 3 次自动歇 30 秒；
         任何异常均不影响页面原有功能。 ───────────────────────────── */
@@ -1286,10 +1243,11 @@ document.querySelectorAll('.chart-block').forEach(block => {
     return tv >= expectedTailMin(m) - TAIL_TOL;
   }
   // 分时迷你线：每 60 秒按各自市场开盘状态增量刷新（报价接口只有快照，分时序列走 Worker /trends）
-  // tq 烤库兜底：日经225/韩国综合的实时链路全断（东财封波）时，收市态直接用烤库分时
-  // 末点当收盘价上卡（烤库在收市后生成，末点=当日收盘，顺带点亮「收盘」角标）；
-  // 开市中不用烤库旧值（等实时链路恢复再刷新）。快照（/quote）150 秒内刚更新过时
-  // 也不上卡——收盘后的价格数字以快照为准，凡是可以被缓存冻结的分时尾点一律
+  // tq 末点兜底：日经225/韩国综合的快照链路（/quote）失手且 150 秒内没修好时，用「已画出
+  // 的分时」末点当最新价上卡（顺带点亮「收盘」角标）。首屏烤库线已取消，__SPARK_PTS 只装
+  // 实时链画出的点——实时链全断时这里无点可上，卡片保持「获取中」占位，等快照恢复点亮。
+  // 开市中不抢快照的活；快照（/quote）150 秒内刚更新过时也不上卡——收盘后的价格数字以
+  // 快照里的真实收盘/昨收为准，凡是可以被缓存冻结的分时尾点一律
   // 不再反复盖写（2026-11-30：此前整晚把 13:32 的冻结尾点当收盘价刷，就是这里没设防）
   function paintTqFromBaked(m) {
     if (!m.tq || mktOpen(m)) return;
@@ -1407,7 +1365,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
     tick();
     setInterval(tick, 60);
   })();
-  MAP.forEach(clearStaleBaked);          // 进页面先体检一次：清掉上一交易日的烤库全天线
+  MAP.forEach(clearStaleBaked);          // 进页面先体检一次：长开页签跨日时清掉上一交易日的全天线
   MAP.forEach(m => minutePull(m, 1));   // 进页面立即对齐一次；收市也补拉一次完整分时（仅此一次）
   pollTqQuotes(true);                    // 进页面立即修一次韩日价格（快照含真实收盘与昨收，收盘后进页也正确）
   window.__rtMinute = once => MAP.forEach(m => minutePull(m, once));   // 调试钩子
