@@ -1026,7 +1026,9 @@ document.querySelectorAll('.chart-block').forEach(block => {
 
   // 实时尾点：把最新报价盖写当前分钟末端槽位（只改值不加坑，长度由分钟数据推进），
   // 爆拉/跳水时曲线右端数秒内跟上。按 昨收×现价/昨收 的比例换算，天然兼容 QQQ
-  // 量纲的纳指100（指数口径卡片该式恰好等于现价本身）。
+  // 量纲的纳指100（指数口径卡片该式恰好等于现价本身）。带「同日体检 + 竖跳体检」
+  // 两道保险（见函数内注释）：脏快照/跨日偏差一概不落笔——2026-11-27 韩股那种
+  // 「整线贴旧日收盘、尾点一柱擎天」的混合态，就是没有这两道体检时写出来的。
   function updateSparkTail(sparkId, price, chg, m) {
     const prev = price - chg;
     if (!prev || !isFinite(prev) || !mktOpen(m)) return;
@@ -1037,7 +1039,20 @@ document.querySelectorAll('.chart-block').forEach(block => {
     //（如换兜底源后口径漂了），直接收手不写尾点——绝不用错量纲基准盖飞曲线末端
     const lo = Math.min(...pts), hi = Math.max(...pts);
     if (pre < lo * 0.85 || pre > hi * 1.15) return;
-    pts[pts.length - 1] = pre * price / prev;
+    // 同日体检：快照口径昨收（prev=price−chg）必须与曲线基准（pre）同日同源，偏差
+    // 大于 0.4% 说明两侧挂着不同交易日、或其一为脏快照——原式会把跨日差按比例灌进
+    // 末点（KOSPI ±5% 级场景即数百点竖跳）。真正的换日由 60 秒分时整线替换完成，
+    // 不用尾点硬凑；纳指100（QQQ 量纲 vs 指数快照）也天然被这道拦住
+    if (Math.abs(prev - pre) > Math.abs(pre) * 0.004 + 1e-9) return;
+    // 竖跳体检：新尾点与相邻前点的差超过「曲线日内振幅 ×35%」（保底昨收 ×0.2%）视为
+    // 异常，不写入——盘中正常的剧烈波动下一轮报价自然跟上，收尾竞价的大跳变则由
+    // 整线替换携带（平盘日的平线上冒出 250 点竖跳正是该体检要拦的形状）
+    const nt = pre * price / prev;   // 同日体检通过时 prev≈pre，nt≈price 本身
+    if (pts.length >= 3) {
+      const cap = Math.max((hi - lo) * 0.35, Math.abs(pre) * 0.002);
+      if (Math.abs(nt - pts[pts.length - 2]) > cap) return;
+    }
+    pts[pts.length - 1] = nt;
     drawSpark(sparkId, pts, pre, mktSlots(m));
   }
 
@@ -1165,27 +1180,42 @@ document.querySelectorAll('.chart-block').forEach(block => {
     };
     return urls.reduce((chain, u) => chain.catch(() =>
       fetch(u, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); })
-        .then(j => { if (count(j) < 2) throw 0; return j; })
+        .then(j => {
+          if (count(j) < 2) throw 0;
+          const pd = parseTrends(j, m);    // 行尾时刻体检与 minutePull 共用同一套解析
+          if (!tailFresh(m, pd)) throw 0;  // 线尾时钟落后市场进度过多的过期线：本级不算命中，落到下一级
+          return j;
+        })
     ), Promise.reject());
   }
-  // 兼容三种返回形态：东财 trends2 的 data.trends=[“2026-11-27 09:30,价,…”]、东财 kline 的
-  // data.klines=[“2026-11-27 11:44,价,…”]（两路行首都带北京时间，取值列同为第 2 列）、
+  // 兼容三种返回形态：东财 trends2 的 data.trends=[“2026-11-28 09:30,价,…”]、东财 kline 的
+  // data.klines=[“2026-11-28 11:44,价,…”]（两路行首都带北京时间，取值列同为第 2 列）、
   // 腾讯 minute/query 的 data[代码].data.data=[“0930 价 量 额”,…]（日期在旁路 data.date）。
-  // 返回 { pts: 点位序列, day: 行自带的交易日（YYYY-MM-DD，取不到为空串） }，日期是
-  // 换日体检判旧的铁证（见 minutePull）。
+  // 返回 { pts: 点位序列, day: 行自带的交易日（YYYY-MM-DD，取不到为空串），
+  //        tail: 最后一行的北京时钟分钟（0-1439，认不出为 NaN）——供「线尾时刻体检」对表,
+  //        pre: 接口自带的 preClose（东财两族才有；tencent 形态为 NaN）——今天线画虚线用 }
+  // 日期是换日体检判旧的铁证（见 minutePull），行尾时刻是「半截冻结线」的铁证（见 tailFresh）。
   function parseTrends(j, m) {
     const d = (j && j.data) || {};
     const out = [];
     const rowDay = row => (String(row).match(/^\d{4}-\d{2}-\d{2}/) || [''])[0];
-    let day = '';
+    const rowMin = row => {   // 行首北京时钟（分钟）：东财「…HH:MM,…」或腾讯「HHMM 价 …」
+      const s = String(row);
+      const em = s.match(/^\d{4}-\d{2}-\d{2}\s+(\d{1,2}):(\d{2})/);
+      if (em) return +em[1] * 60 + +em[2];
+      const tk = s.trim().split(/\s+/)[0];
+      if (/^\d{3,4}$/.test(tk)) return +tk.slice(0, -2) * 60 + +tk.slice(-2);
+      return NaN;
+    };
+    let day = '', tail = NaN, lastRow = '';
     if (Array.isArray(d.trends)) {
-      if (d.trends.length) day = rowDay(d.trends[d.trends.length - 1]);
+      if (d.trends.length) { lastRow = d.trends[d.trends.length - 1]; day = rowDay(lastRow); tail = rowMin(lastRow); }
       d.trends.forEach(row => {
         const v = parseFloat(String(row).split(',')[1]);
         if (isFinite(v)) out.push(v);
       });
     } else if (Array.isArray(d.klines)) {
-      if (d.klines.length) day = rowDay(d.klines[d.klines.length - 1]);
+      if (d.klines.length) { lastRow = d.klines[d.klines.length - 1]; day = rowDay(lastRow); tail = rowMin(lastRow); }
       d.klines.forEach(row => {
         const v = parseFloat(String(row).split(',')[1]);
         if (isFinite(v)) out.push(v);
@@ -1198,16 +1228,72 @@ document.querySelectorAll('.chart-block').forEach(block => {
       (rows || []).forEach(row => {
         const v = parseFloat(String(row).trim().split(/\s+/)[1]);
         if (isFinite(v)) out.push(v);
+        lastRow = row;
       });
+      if (lastRow) tail = rowMin(lastRow);
     }
-    return { pts: out, day: day };
+    const pc = (typeof d.preClose === 'number' && d.preClose > 0) ? d.preClose
+      : (typeof d.prePrice === 'number' && d.prePrice > 0) ? d.prePrice : NaN;
+    return { pts: out, day: day, tail: tail, pre: pc };
+  }
+  // 「线尾时刻体检」（2026-11-30 新增）：链上任一级吐回的分时，最后一行自带北京时钟。
+  // 东财 push2his 的海外边缘会成波冻结旧序列——返回的仍是「今天日期、行数看似完整」的
+  // 线（实测一次冻结 1h40m：韩股 333 行停在 13:32，直连同时刻是 391 行到 14:30 收盘），
+  // 点数与日期两道体检都识破不了，只有行尾时钟露馅。把行尾分钟与该市场此刻「应到的
+  // 行进度」对表：落后 10 分钟以上即过期线，本级不算命中、自动落到下一级兜底。
+  // 行时钟一律北京时间（东财/腾讯两族行首都东八区，美股行跨北京零点做 +1440 归一）。
+  const TAIL_TOL = 10;   // 容差 10 分钟：竞价行、源端一两分钟的抖动都放行
+  function mktBlocks(m) {   // 各市场「会有行出现」的北京分钟区间（块端=该市场最后一行的时刻）
+    if (m.mkt === 'kr') return [[480, 870]];                       // 首尔 09:00~15:30 = 北京 08:00~14:30
+    if (m.mkt === 'jp') return [[480, 630], [690, 870]];           // 东京两节 = 北京 08:00~10:30 / 11:30~14:30
+    if (m.mkt === 'hk') return [[570, 720], [770, 960]];           // 09:30~12:00 / 13:00~16:00
+    if (m.mkt === 'au') return [[540, 930], [1200, 1590]];         // 日盘 09:00~15:30；夜盘 20:00→02:30（跨零点归一）
+    if (m.mkt === 'us') {                                          // 按纽约 DST 换算：冬 22:30~05:00、夏 21:30~04:00
+      let off = -5;
+      try {
+        const tx = new Intl.DateTimeFormat('en-US',
+          { timeZone: 'America/New_York', timeZoneName: 'longOffset' })
+          .formatToParts(new Date()).find(p => p.type === 'timeZoneName').value;
+        const mt = tx && tx.match(/GMT([+-]\d+)/);
+        if (mt) off = parseInt(mt[1], 10);
+      } catch (e) { /* 老浏览器走保底冬令时 */ }
+      const slip = (8 - off) * 60;
+      return [[570 + slip, 960 + slip]];
+    }
+    return [[570, 690], [780, 900]];                               // A 股 09:30~11:30 / 13:00~15:00
+  }
+  function expectedTailMin(m) {   // 此刻「线尾应该已在哪一分钟」
+    const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Shanghai' }));
+    let n = d.getHours() * 60 + d.getMinutes();
+    if (n < 360) n += 1440;                      // 跨零点段（美股前夜/黄金夜盘凌晨）抬到同一根轴上
+    const blocks = mktBlocks(m);
+    for (let i = 0; i < blocks.length; i++) {    // 会话中：行进度 = 当前时钟（含午休两端自然卡住）
+      if (n >= blocks[i][0] && n <= blocks[i][1]) return n;
+    }
+    // 会话外：圈上「最近刚过去的块端」——午休=上午末行、盘后/黄金傍晚=日盘收盘、
+    // 日盘前凌晨=夜盘收盘、美股清早=前一美盘收盘；上一天的全天线（尾点=块端）正好放行
+    let best = blocks[blocks.length - 1][1], bd = 2880;
+    blocks.forEach(b => {
+      const dist = (n - b[1] + 2880) % 1440;
+      if (dist < bd) { bd = dist; best = b[1]; }
+    });
+    return best;
+  }
+  function tailFresh(m, parsed) {   // true=行尾时刻过关；行格式认不出时宁宽勿误杀（不拦截）
+    const t = parsed.tail;
+    if (!isFinite(t)) return true;
+    const tv = t < 360 ? t + 1440 : t;
+    return tv >= expectedTailMin(m) - TAIL_TOL;
   }
   // 分时迷你线：每 60 秒按各自市场开盘状态增量刷新（报价接口只有快照，分时序列走 Worker /trends）
   // tq 烤库兜底：日经225/韩国综合的实时链路全断（东财封波）时，收市态直接用烤库分时
   // 末点当收盘价上卡（烤库在收市后生成，末点=当日收盘，顺带点亮「收盘」角标）；
-  // 开市中不用烤库旧值（等实时链路恢复再刷新）
+  // 开市中不用烤库旧值（等实时链路恢复再刷新）。快照（/quote）150 秒内刚更新过时
+  // 也不上卡——收盘后的价格数字以快照为准，凡是可以被缓存冻结的分时尾点一律
+  // 不再反复盖写（2026-11-30：此前整晚把 13:32 的冻结尾点当收盘价刷，就是这里没设防）
   function paintTqFromBaked(m) {
     if (!m.tq || mktOpen(m)) return;
+    if (m.__snapAt && Date.now() - m.__snapAt < 150000) return;
     const pts = (window.__SPARK_PTS || {})[m.sparkId];
     const ref = (window.__SPARK_PRE || {})[m.sparkId];
     if (pts && pts.length >= 2 && isFinite(ref)) {
@@ -1219,10 +1305,12 @@ document.querySelectorAll('.chart-block').forEach(block => {
   // 只能跟随分时末点——而东财分时对日经的换日常迟一个多小时（2026-11-26 实测：东京
   // 开盘 1.5 小时后 trends2 仍端着前一日全天线），早盘价格整个挂着昨天的收盘。
   // 改轮询东财「实时快照」ulist.np（与分时不同管线，开盘即新）：Worker /quote 优先，
-  // 访客浏览器直连兜底（该接口带 CORS 放行，f18 即昨收）。收市不拉（收盘态由
-  // paintTqFromBaked 用烤库分时末点上卡）。
-  function pollTqQuotes() {
-    const ls = MAP.filter(m => m.tq && mktOpen(m));
+  // 访客浏览器直连兜底（该接口带 CORS 放行，f18 即昨收）。force=true 时收市照样拉
+  //（2026-11-30 升级：收盘后的价格数字一律以快照里的真实收盘/昨收为准——进页面与
+  // 每 60 秒例行调用都带 force，分时侧无论被缓存冻成什么样都只影响曲线、不再污染
+  // 大字与涨跌幅；快照彻底失败时才由 paintTqFromBaked 回退烤库末点）。
+  function pollTqQuotes(force) {
+    const ls = MAP.filter(m => m.tq && (force || mktOpen(m)));
     if (!ls.length) return;
     const qs = encodeURIComponent(ls.map(m => m.secid).join(','));
     const paint = j => {
@@ -1265,10 +1353,13 @@ document.querySelectorAll('.chart-block').forEach(block => {
         // 启用——那时上一交易日的全天线正是该显示的
         if (act && avail >= 0 && pts.length > avail + 10) return;
         if (act && m.us !== 1 && parsed.day && parsed.day !== todayStr) return;
-        // 画线基准（虚线）：韩日快照刚更新过时用快照带回的昨收——东财分时换日
-        // 滞后期间，烤库/分时自带的昨收是上一交易日的，位置会画错
-        let ref = (m.__snapPre && m.__snapAt && Date.now() - m.__snapAt < 150000)
-          ? m.__snapPre : (window.__SPARK_PRE || {})[m.sparkId];
+        // 画线基准（虚线）：今天的新线优先用数据行自带的 preClose（与曲线同源同日——
+        // 快照通道全断时也不会挂错昨收日）；其次韩日快照刚更新过的昨收；最后才是烤库
+        // 基准——东财分时换日滞后期间，烤库自带的昨收是上一交易日的，位置会画错
+        let ref = (act && !m.us && parsed.day === todayStr && isFinite(parsed.pre))
+          ? parsed.pre
+          : (m.__snapPre && m.__snapAt && Date.now() - m.__snapAt < 150000)
+            ? m.__snapPre : (window.__SPARK_PRE || {})[m.sparkId];
         const curLen = (window.__SPARK_LEN || {})[m.sparkId] || 0;
         // 量纲体检：昨收必须落在曲线自身的合理邻域内，否则说明基准与曲线不同量纲
         //（如烤库丢分时、曲线走了另一条数据源），弃用基准、照常画线（无虚线），
@@ -1300,7 +1391,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
   setInterval(() => {
     if (Date.now() < restUntil) return;
     MAP.forEach(clearStaleBaked);   // 先做开盘换日体检（盘中跨过开盘时刻也能及时换线），再补帧
-    pollTqQuotes();                 // 韩日价格不等分时翻日（日经换日常迟一个多小时）
+    pollTqQuotes(true);             // 韩日价格收市也拉：收盘价与昨收以 /quote 快照为准，不随被冻结的分时尾点走样
     MAP.forEach(minutePull);
   }, 60000);
   // 实时圆点统一呼吸：所有开市卡共用同一只时钟（CSS 动画各元素起拍时刻不同、相位参差，
@@ -1318,7 +1409,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
   })();
   MAP.forEach(clearStaleBaked);          // 进页面先体检一次：清掉上一交易日的烤库全天线
   MAP.forEach(m => minutePull(m, 1));   // 进页面立即对齐一次；收市也补拉一次完整分时（仅此一次）
-  pollTqQuotes();                        // 进页面立即修一次韩日价格（烤库值可能是上一交易日的）
+  pollTqQuotes(true);                    // 进页面立即修一次韩日价格（快照含真实收盘与昨收，收盘后进页也正确）
   window.__rtMinute = once => MAP.forEach(m => minutePull(m, once));   // 调试钩子
   window.__sessElapsed = () => MAP.map(m => [m.sparkId, mktOpen(m), sessionElapsedMin(m)]);   // 调试钩子
 })();
