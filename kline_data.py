@@ -68,7 +68,7 @@ OUT = os.path.join(_OUT_DIR, "kline_data.js")
 # 纳指100 折算前缀的冻结文件与重建来源（说明见模块 docstring「纳指100 历史拼接说明」）
 PREFIX_ARTIFACT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kline_prefix.json")
 PAGES_BACKUP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kline_data_pages_backup.js")
-PAGES_URL = "https://drayven6657.github.io/Nasdaq_100_QDII_Fund/kline_data.js"
+PAGES_URL = "https://www.chitong-indextracking.xyz/kline_data.js"
 
 
 def _parse_kline(vendor, txt):

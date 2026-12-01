@@ -245,6 +245,9 @@ INDEX_QUOTES = {
     "上证指数": "sh000001",
     "创业板指": "sz399006",
     "恒生科技": "hkHSTECH",
+    # 中证红利低波动指数：腾讯要带 cs（中证指数）前缀才有码，字段位次与 A 股指数
+    # 同构（实测 2026-12-01 csH30269：f1 名称、f3 点位、f31 涨跌、f32 涨跌%）；新浪无此码
+    "红利低波": "csH30269",
 }
 
 
@@ -294,8 +297,8 @@ def fetch_index_quotes():
 
     返回 {"纳指100": {"name":..., "price":..., "change":..., "pct":...}, ...}
     取数原则：有腾讯/新浪的先用腾讯/新浪，东财只当兜底或唯一源（东财最后）：
-    纳指100/标普500/上证/创业板/恒生科技 → 腾讯（f[3]=点位, f[31]=涨跌点数,
-    f[32]=涨跌百分比）；黄金 → 新浪 gds_AU9999；日经225/韩国综合 → 唯东财可取
+    纳指100/标普500/上证/创业板/恒生科技/红利低波 → 腾讯（f[3]=点位, f[31]=涨跌点数,
+    f[32]=涨跌百分比）；日经225/韩国综合 → 唯东财可取
     （新浪 int_ 家族冻结、腾讯无码，trends2 末点=现价，见 _east_index_trends）。
     """
     result = {}
@@ -331,22 +334,6 @@ def fetch_index_quotes():
             "change": _fnum(31),
             "pct": _fnum(32),
         }
-    # 黄金 Au99.99（上金所现货「沪金99」）：腾讯无代码，走新浪贵金属接口。
-    # 新浪 gds_ 字段：0最新 4高 5低 6时间 7昨收(官方涨跌基准) 8今开；涨跌=现价-昨收。
-    try:
-        raw = fetch("https://hq.sinajs.cn/list=gds_AU9999",
-                    referer="https://finance.sina.com.cn/", raw=True)
-        g = raw.decode("gbk", errors="replace").split('"')[1].split(",")
-        price = float(g[0])
-        prev = float(g[7])
-        result["黄金9999"] = {
-            "name": "黄金Au99.99",
-            "price": price,
-            "change": price - prev,
-            "pct": (price - prev) / prev * 100,
-        }
-    except Exception as e:  # noqa
-        print(f"  [提示] 黄金 Au99.99 快照获取失败: {e}")
     # 日经225 / 韩国综合：新浪 int_ 家族冻结、腾讯无码——唯东财可取，trends2 端点
     #（末点=现价，昨收=preClose，涨跌按官方口径「现价−昨收」）
     for name_, secid_ in (("日经225", "100.N225"), ("韩国综合", "100.KS11")):
@@ -415,18 +402,26 @@ def fetch_index_minutes(index_quotes=None):
     """抓取八项行情卡的当日分时，供卡片迷你走势线（离线/file:// 时的静态底图）。
 
     返回 {名称: {"pre": 昨收（与曲线同量纲）, "pts": [当日分钟价格, …]}}，
-    获取失败的项不进结果。源优先级（有腾讯/新浪先用腾讯/新浪，东财最后）：
+    获取失败的项不进结果。序列不足「全天下限」（MIN_PTS）的同样视为失败——
+    绝不把上游截断的半截线写进 data.js（烤库在收盘后运行，理应拿到全天序列）。
+    源优先级（有腾讯/新浪先用腾讯/新浪，东财最后）：
     A 股/港股（上证/创业板/恒生科技）先走腾讯 minute/query 直连（实测最稳，
     港股午休行自动省略），失败再退东财 trends2 经 CF（间歇 520，6 次 × 2 秒重试）；
     美股/韩日指数两家免费源都没有分时接口（新浪国际无分钟序列、腾讯无日韩代码），
     东财是唯一来源，直接经 CF；日经225/韩国综合复用快照阶段的缓存；
-    黄金 Au99.99 分时 = 东财 118.AU9999（含昨夜 20:00 起的夜盘）经 CF。
+    红利低波（中证指数，腾讯无分时）分时 = 东财 2.H30269 经 CF（A股口径）。
     """
     import kline_data
     secids = {"纳指100": "105.QQQ", "标普500": "100.SPX", "上证指数": "1.000001",
-              "创业板指": "0.399006", "恒生科技": "124.HSTECH", "黄金9999": "118.AU9999",
+              "创业板指": "0.399006", "恒生科技": "124.HSTECH", "红利低波": "2.H30269",
               "韩国综合": "100.KS11", "日经225": "100.N225"}
     tz_codes = {"上证指数": "sh000001", "创业板指": "sz399006", "恒生科技": "hkHSTECH"}
+    # 各市场分时的「全天下限」点数（低于它视为抓取失败，沿用上次烤库值）：美股 391、
+    # A 股 241（含竞价行）、港股 331、韩股 391、日股 331。上游偶发吐出截断的半截序列
+    #（东财美股归档 2026-11-25 起长期只剩 211/391 根，更早还见过 45、200 根），
+    # 半截线入库会把卡片画成「显示一半」。
+    MIN_PTS = {"纳指100": 375, "标普500": 375, "上证指数": 230, "创业板指": 230,
+               "恒生科技": 315, "红利低波": 230, "韩国综合": 375, "日经225": 315}
     index_quotes = index_quotes or {}
     result = {}
     for name, secid in secids.items():
@@ -434,12 +429,12 @@ def fetch_index_minutes(index_quotes=None):
         # ⓪ 日经225/韩国综合：快照阶段已抓过 trends2（唯东财可取），直接复用不再二次请求
         if name in ("日经225", "韩国综合"):
             cached = _EAST_TRENDS_CACHE.get(secid)
-            if cached and cached.get("pts"):
+            if cached and cached.get("pts") and len(cached["pts"]) >= MIN_PTS.get(name, 5):
                 got = (cached["pts"], None, "东财", cached["pre"])
         # ① A 股/港股：腾讯分时直连
         if not got and name in tz_codes:
             pts = _tencent_minutes(tz_codes[name])
-            if pts:
+            if pts and len(pts) >= MIN_PTS.get(name, 5):
                 got = (pts, None, "腾讯", 0)
         # ② 东财 trends2 经 CF（兜底；美股指数唯一来源）
         if not got:
@@ -455,10 +450,11 @@ def fetch_index_minutes(index_quotes=None):
                             pts.append(float(row.split(",")[1]))
                         except (IndexError, ValueError):
                             continue
-                    if len(pts) >= 5:
+                    if len(pts) >= MIN_PTS.get(name, 5):
                         got = (pts, rows[0].split(",")[0][:10], "东财",
                                float(d.get("preClose") or 0))  # 首行时间戳的日期部分
                         break
+                    last_err = f"上游仅 {len(pts)} 根（全天应 ≥ {MIN_PTS.get(name, 5)}，疑似截断）"
                 except Exception as e:  # noqa
                     last_err = e
                 time.sleep(2.0)
@@ -592,6 +588,9 @@ def main():
                 index_quotes.setdefault(k, v)
         except Exception:
             pass
+    # 旧文件可能带着已下架卡片的残键（2026-12-01 起黄金 9999 卡换成红利低波）：
+    # 按当前卡片清单清掉，免得 data.json 与页面 8 张卡对不上
+    index_quotes.pop("黄金9999", None)
     print(f"  指数点位: {', '.join(k + ' ' + str(v.get('price')) for k, v in index_quotes.items())}")
 
     # 指数当日分时（卡片迷你走势线底图）
@@ -606,6 +605,7 @@ def main():
                 index_minutes.setdefault(k, v)
         except Exception:
             pass
+    index_minutes.pop("黄金9999", None)   # 同上：黄金卡已下架，残键一并清
 
     updated = (datetime.datetime.utcnow() + datetime.timedelta(hours=8)).strftime("%Y-%m-%d %H:%M:%S")
     out = {
