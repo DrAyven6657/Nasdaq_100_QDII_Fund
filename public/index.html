@@ -12,7 +12,7 @@
     --border: #e5e7eb; --border-soft: #f1f2f4; --text: #1f2937;
     --muted: #6b7280; --up: #dc2626; --down: #16a34a;
     --idx100: #2563eb; --idx500: #ea580c; --idxtech: #7c3aed; --idxsse: #0d9488; --idxcyb: #f59e0b;
-    --idxhk: #db2777; --idxau: #ca8a04; --idxkr: #7c3aed; --idxjp: #0284c7;
+    --idxhk: #db2777; --idxdv: #0891b2; --idxkr: #7c3aed; --idxjp: #0284c7;
     --accent: #1d4ed8; --accent-soft: #3b82f6;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -108,7 +108,12 @@
     display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .quote-main { min-width: 0; }
   .spark { width: 100%; height: 72px; flex: none; }
-  .quote-chart { flex: none; width: 288px; display: flex; flex-direction: column; }
+  .quote-chart { flex: none; width: 288px; display: flex; flex-direction: column; position: relative; }
+  /* 「分时源受阻」提示：实时分时链三级全部退回（东财封波、边缘冻结被线尾体检拒收）
+     时曲线会留白——在曲线区中央放一行灰字说明状态，实时链恢复画出线后隐藏 */
+  .spark-hint { display: none; position: absolute; left: 0; right: 0; top: 0; height: 72px;
+    align-items: center; justify-content: center; font-size: 11px; color: var(--muted);
+    pointer-events: none; white-space: nowrap; }
   .spark-axis { display: flex; justify-content: space-between; font-size: 9px; color: var(--muted);
     line-height: 1; margin-top: 3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .quote-name { font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; gap: 7px; }
@@ -118,7 +123,7 @@
   .quote-dot.sse { background: var(--idxsse); }
   .quote-dot.cyb { background: var(--idxcyb); }
 .quote-dot.hst { background: var(--idxhk); }
-.quote-dot.au { background: var(--idxau); }
+.quote-dot.dv { background: var(--idxdv); }
 .quote-dot.kr { background: var(--idxkr); }
 .quote-dot.jp { background: var(--idxjp); }
   .quote-price { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; color: #111827; }
@@ -256,15 +261,15 @@
         <div class="spark-axis" data-mkt="hk"><span>09:30</span><span>12:00/13:00</span><span>16:00</span></div>
       </div>
     </div>
-    <div class="quote-card" data-idx="黄金9999">
+    <div class="quote-card" data-idx="红利低波">
       <div class="quote-main">
-        <div class="quote-name"><span class="quote-dot au"></span>黄金Au99.99</div>
-        <div class="quote-price wait" id="price-au">获取中</div>
-        <div class="quote-change" id="change-au"></div>
+        <div class="quote-name"><span class="quote-dot dv"></span>红利低波</div>
+        <div class="quote-price wait" id="price-dv">获取中</div>
+        <div class="quote-change" id="change-dv"></div>
       </div>
       <div class="quote-chart">
-        <svg class="spark" id="spark-au" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
-        <div class="spark-axis" data-mkt="au"><span>20:00</span><span>09:00</span><span>15:30</span></div>
+        <svg class="spark" id="spark-dv" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="spark-axis" data-mkt="cn"><span>09:30</span><span>11:30/13:00</span><span>15:00</span></div>
       </div>
     </div>
     <div class="zone-head zone-ap"><i></i>亚太</div>
@@ -621,11 +626,15 @@ function drawSpark(elId, points, ref, us) {
   const py = v => H - P - (v - lo) * (H - 2 * P) / span;
   const d = points.map((v, i) => (i ? 'L' : 'M') + px(i).toFixed(2) + ',' + py(v).toFixed(2)).join('');
   const last = points[points.length - 1];
-  // 红绿判定：优先用报价涨跌额的符号（applyData / paintQuote 写入 __SPARK_UP，与价格栏
-  // 同源同笔）——烤库偶发缺昨收基准也绝不串色；没有该记号时退回老判断（末点 vs 昨收，
-  // 再退与首点比）：所谓「现价 vs 昨收」本就是涨跌额的正负，只是它的来源更可靠
-  let up = (window.__SPARK_UP || {})[elId];
-  if (up === undefined) up = last >= (refv !== null ? refv : points[0]);
+  // 红绿判定：有昨收虚线时，跟「线自身的末端 vs 虚线」走——这就是这幅图当天的涨跌事实；
+  // 报价记号（__SPARK_UP）只作无虚线时的兜底（纳指100 的 QQQ 量纲天然无基准、量纲体检
+  // 毙掉坏基准的场景），再退与首点比。不能反过来先认记号：整线重画的时刻与报价数字不同步
+  //（收市后线只画一次、快照却每 60 秒刷新），盘中一瞬的反向记号会被收市定格成错色，
+  // 于是出现「数字红 + 线绿」同卡打架（2026-12-01 日经撞上）。画线两级（minutePull/
+  // updateSparkTail）进 drawSpark 前都做过同日与量纲体检，末端对基准在同一天内稳成立。
+  let up = (refv !== null) ? last >= refv
+    : (window.__SPARK_UP || {})[elId];
+  if (up === undefined) up = last >= points[0];
   const color = up ? '#dc2626' : '#16a34a';
   const gid = 'sg-' + elId;
   let html = `<defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">` +
@@ -646,6 +655,21 @@ function drawSpark(elId, points, ref, us) {
   html += `<ellipse cx="${px(points.length - 1).toFixed(2)}" cy="${py(last).toFixed(2)}" ` +
     `rx="${(dr / sx).toFixed(2)}" ry="${(dr / sy).toFixed(2)}" fill="${color}"/>`;
   el.innerHTML = html;
+}
+
+// 「分时源受阻，等下一轮」提示开关：实时分时链三级全部退回时（见 .spark-hint 注释）
+// 由分时轮询把提示 打开，链路恢复画出整线后关闭。悬停请忽略——纯状态说明，不拦截交互。
+function sparkHint(elId, on) {
+  const svg = document.getElementById(elId);
+  if (!svg || !svg.parentElement) return;
+  let el = svg.parentElement.querySelector('.spark-hint');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'spark-hint';
+    el.textContent = '分时源受阻，等下一轮';
+    svg.parentElement.appendChild(el);
+  }
+  el.style.display = on ? 'flex' : 'none';
 }
 
 // 卡片时间刻度：统一北京时间显示。美股卡动态换算——美东当日的 UTC 偏移决定夏/冬令时
@@ -711,7 +735,7 @@ function applyData(d) {
   window.__SPARK_UP = window.__SPARK_UP || {};
   window.__SPARK_PTS = {};
   [['spark-ndx', '纳指100', 0], ['spark-spx', '标普500', 1], ['spark-sh', '上证指数', 1], ['spark-cyb', '创业板指', 1],
-   ['spark-hs', '恒生科技', 1], ['spark-au', '黄金9999', 1],
+   ['spark-hs', '恒生科技', 1], ['spark-dv', '红利低波', 1],
    ['spark-kr', '韩国综合', 1], ['spark-jp', '日经225', 1]].forEach(([id, name, fb]) => {
     const m = mi[name], q = (d.index_quotes || {})[name];
     // 末位 fb：昨收兜底开关。「点位-涨跌额」是指数口径，只对曲线同为指数口径的卡片安全；
@@ -762,8 +786,8 @@ document.querySelectorAll('.chart-block').forEach(block => {
 /* ── 实时行情插件 ──────────────────────────────────────────────
    通道：yingman.chitong-indextracking.xyz（自有域名 → index-tracking Worker → 新浪行情）
    覆盖：纳斯达克100 / 标普500（美股 gb_ 现货）、上证指数 / 创业板指（A股）、
-         恒生科技（港股 rt_hkHSTECH）、黄金Au99.99（上金所 gds_AU9999）、
-         日经225 / 韩国综合（两家免费源都没有活码，唯东财可取，随分时轮询刷新 tq）
+         恒生科技（港股 rt_hkHSTECH）、红利低波（中证 H30269，东财「2.」市场号）、
+         日经225 / 韩国综合（免费源没有活码，唯东财可取——三张卡同为 tq：随分时轮询刷新）
    取数原则：有腾讯/新浪的先用腾讯/新浪，东财只当兜底或唯一源（见 fetchTrends 降级链）
    首屏：行情卡先显「获取中」占位，实时链第一帧直接点亮（烤库 data.js 不再上行情卡，
         只供基金净值表与指数日K）；实时链全断时卡片保持占位、曲线留白。
@@ -785,9 +809,11 @@ document.querySelectorAll('.chart-block').forEach(block => {
     // 恒生科技：港股指数走腾讯分钟线（午休行自动省略，与 A 股同构）；东财兜底必须用
     // 124.HSTECH（100.HSTECH 实测是死码：东财 trends2 返回空序列、快照名 None）
     { code: 'rt_hkHSTECH', secid: '124.HSTECH', us: 0, mkt: 'hk', livePre: 1, tcode: 'hkHSTECH', priceId: 'price-hs', changeId: 'change-hs', sparkId: 'spark-hs' },  // 恒生科技
-    // 黄金Au99.99（上金所现货「沪金99」）：分时=东财 118.AU9999（含昨夜 20:00 起的夜盘），
-    // 涨跌按官方口径「现价−昨收」（新浪 gds 第7列 = 东财 f60）
-    { code: 'gds_AU9999', secid: '118.AU9999', us: 0, mkt: 'au', livePre: 1, priceId: 'price-au', changeId: 'change-au', sparkId: 'spark-au' },     // 黄金99.99
+    // 红利低波（中证红利低波动指数 H30269，东财市场号 2）：新浪 sh/cs 前缀实测全空码、
+    // 腾讯快照码 csH30269 不在本页 5 秒快照通道（新浪序列）内——快照与分时同走东财一路
+    // （tq=「trend quote」，由 60 秒分时轮询顺带刷新报价，末点=现价、preClose=昨收），
+    // 时段/槽位/换日体检全部按 mkt 缺省的 A 股口径走
+    { code: '', secid: '2.H30269', us: 0, tq: 1, priceId: 'price-dv', changeId: 'change-dv', sparkId: 'spark-dv' },                          // 红利低波
     // 日经225：东财 100.N225 唯一实时源——东证 9:00~11:30/12:30~15:30 东京时间（接口输出
     // 北京时间 08:00 起、全天 331 行）。新浪 int_nikkei 实测是整族冻结的旧快照不能用
     // （对照实验 2026-11-25：同家族 int_sp500=6643.70，而腾讯/东财双方实时 7201.09，
@@ -802,7 +828,6 @@ document.querySelectorAll('.chart-block').forEach(block => {
   // 新浪美股 gb_ 字段：0名称 1最新价 2涨跌幅% 3报价时间(北京) 4涨跌额 5开 6高 7低
   // 新浪A股字段：0名称 1今开 2昨收 3最新价 … 30日期 31时间(北京)
   // 新浪港股指数字段：0代码 1名称 2今开 3昨收 4高 5低 6最新 7涨跌额 8涨跌幅% … 18日期 19时间
-  // 新浪贵金属 gds_ 字段：0最新 2买价 3卖价 4高 5低 6时间 7昨收(涨跌基准) 8今开 9量 … 13名称
   // mkt：开市判定与分时槽位按市场走（us=美股 hk=港股 au=金交所 kr=韩股 jp=日股 其余=A股）
   // secid = 东财代码（Worker /trends 路由用，取当日分时）；us=1 表示按美股时段刷新
 
@@ -1243,8 +1268,9 @@ document.querySelectorAll('.chart-block').forEach(block => {
     return tv >= expectedTailMin(m) - TAIL_TOL;
   }
   // 分时迷你线：每 60 秒按各自市场开盘状态增量刷新（报价接口只有快照，分时序列走 Worker /trends）
-  // tq 末点兜底：日经225/韩国综合的快照链路（/quote）失手且 150 秒内没修好时，用「已画出
-  // 的分时」末点当最新价上卡（顺带点亮「收盘」角标）。首屏烤库线已取消，__SPARK_PTS 只装
+  // tq 末点兜底：日经225/韩国综合/红利低波 三张 tq 卡的快照链路（/quote）失手且 150 秒内
+  // 没修好时，用「已画出的分时」末点当最新价上卡（顺带点亮「收盘」角标）。首屏烤库线已取消，
+  // __SPARK_PTS 只装
   // 实时链画出的点——实时链全断时这里无点可上，卡片保持「获取中」占位，等快照恢复点亮。
   // 开市中不抢快照的活；快照（/quote）150 秒内刚更新过时也不上卡——收盘后的价格数字以
   // 快照里的真实收盘/昨收为准，凡是可以被缓存冻结的分时尾点一律
@@ -1259,7 +1285,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
       paintQuote(m, lp, lp - ref, (lp - ref) / ref * 100);
     }
   }
-  // 韩日快照行情：这两张卡没有实时快照源（腾讯无码、新浪 int_ 家族冻结），此前价格
+  // 三张 tq 卡快照行情（日经225/韩国综合/红利低波）：这些卡没有 5 秒快照通道的源码，此前价格
   // 只能跟随分时末点——而东财分时对日经的换日常迟一个多小时（2026-11-26 实测：东京
   // 开盘 1.5 小时后 trends2 仍端着前一日全天线），早盘价格整个挂着昨天的收盘。
   // 改轮询东财「实时快照」ulist.np（与分时不同管线，开盘即新）：Worker /quote 优先，
@@ -1332,6 +1358,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
           // 避免画面来回跳变
           if (open || pts.length > curLen || (act && m.__day !== todayStr)) {
             drawSpark(m.sparkId, pts, ref, mktSlots(m));
+            sparkHint(m.sparkId, false);   // 整线画成功：撤掉「分时源受阻」提示
             window.__SPARK_LEN[m.sparkId] = pts.length;
             window.__SPARK_PTS[m.sparkId] = pts;
             m.__day = parsed.day || '';
@@ -1344,7 +1371,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
           }
         }
       })
-      .catch(() => {});
+      .catch(() => sparkHint(m.sparkId, true));   // 三级全退（东财封波/冻线全被拒收）：亮提示
   }
   setInterval(() => {
     if (Date.now() < restUntil) return;

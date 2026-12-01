@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f5f6f8">
-<title>定投模拟 · 纳指100 / 标普500 / 上证指数 / 红利低波50</title>
+<title>定投模拟 · 纳指100 / 标普500 / 上证指数 / 南方红利低波50</title>
 <style>
   :root {
     color-scheme: light;
@@ -20,10 +20,16 @@
     background: var(--bg); color: var(--text); line-height: 1.5; padding: 24px 16px 60px;
   }
   .container { max-width: 1200px; margin: 0 auto; }
-  header { margin-bottom: 16px; }
+  header { margin-bottom: 16px; display: flex; align-items: flex-end;
+    justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   header h1 { font-size: 22px; font-weight: 700; }
   header .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
   header .sub a { color: var(--accent-soft); text-decoration: none; }
+  /* 返回按钮：与 index.html 工具栏 / 定投按钮同款药丸语言 */
+  .back-btn { border: 1px solid var(--border); background: var(--card); color: var(--text);
+    padding: 5px 14px; border-radius: 16px; font-size: 13px; font-weight: 600; flex: none;
+    text-decoration: none; transition: all .15s; }
+  .back-btn:hover { border-color: var(--accent); color: var(--accent-soft); }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
     padding: 16px 18px; margin-bottom: 14px; }
   .ctl { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: flex-end; }
@@ -63,8 +69,11 @@
 <body>
 <div class="container">
   <header>
-    <h1>定投模拟</h1>
-    <div class="sub">定投回测（指数按收盘价、未含股息；红利低波50 按基金净值，分红方式可选）· <a href="index.html">返回监控主页</a> · <a href="kline.html">指数日K线</a></div>
+    <div>
+      <h1>定投模拟</h1>
+      <div class="sub">定投回测（三指数按收盘价；红利低波50 按基金净值·含分红） · <a href="kline.html">指数日K线</a></div>
+    </div>
+    <a class="back-btn" href="index.html">← 返回监控主页</a>
   </header>
 
   <div class="msg" id="msg"></div>
@@ -76,13 +85,7 @@
           <option value="纳指100">纳斯达克100</option>
           <option value="标普500">标普500</option>
           <option value="上证指数">上证指数</option>
-          <option value="红利低波50">红利低波50（南方联接A 008163）</option>
-        </select>
-      </span>
-      <span class="fld" id="divmode-fld" style="display:none"><span>分红方式</span>
-        <select id="div-mode">
-          <option value="reinv" selected>红利再投资</option>
-          <option value="cash">现金分红（不再投）</option>
+          <option value="红利低波50">南方红利低波50（含分红）</option>
         </select>
       </span>
       <span class="fld"><span>每次投入（元）</span><input id="amount" type="number" min="1" step="100" value="1000"></span>
@@ -102,6 +105,12 @@
           <option value="22">22 日</option>
         </select>
       </span>
+      <span class="fld" id="divmode-fld"><span>分红方式</span>
+        <select id="divmode">
+          <option value="reinvest" selected>红利再投资（默认）</option>
+          <option value="cash">现金分红（不再生息）</option>
+        </select>
+      </span>
       <span class="fld"><span>起始年份</span><select id="y-from"></select></span>
       <span class="fld"><span>结束年份</span><select id="y-to"></select></span>
       <span class="fld"><span>&nbsp;</span><button id="run">开始模拟</button></span>
@@ -113,7 +122,7 @@
 
   <div class="card" id="chart-card" style="display:none">
     <div id="chart"></div>
-    <div class="note">「假如起点一次全买」是对照线：把你整个区间计划投入的钱（每次金额 × 期数）在第一天全部买入、之后不动。两条线对比 = 同样的钱「分批进场 vs 一把梭」谁更划算。口径：指数按收盘价模拟，不含成分股股息（跟踪该指数的基金大约还会多出股息再投收益、扣减费用）；纳指100 在 2019-04-05 前为 QQQ 复权价折算拼接，仅作趋势参考。「红利低波50」（南方标普中国A股大盘红利低波50ETF联接A，008163）按基金净值模拟：买入价=扣款当日净值，已扣管理托管费、未计申购费，数据自 2020-01-21 起。分红方式二选一：红利再投资＝分红按除息日净值折算成份额继续持有（复权净值口径，享受复利）；现金分红＝每期分红按在册份额折现入现金池、不再生息（期末资产=持仓净值+累计现金，简化假设现金当日到账）——两种方式收益差距即「分红再投的复利价值」，可自行对比。历史模拟不代表未来收益。</div>
+    <div class="note">「假如起点一次全买」是对照线：把你整个区间计划投入的钱（每次金额 × 期数）在第一天全部买入、之后不动。两条线对比 = 同样的钱「分批进场 vs 一把梭」谁更划算。四个选项里，纳指100 / 标普500 / 上证指数按指数收盘价模拟，不含成分股股息。「南方红利低波50」（008163，场外 A 类，数据自基金成立起）按基金净值模拟：默认「红利再投资」用复权净值（分红已再投，效果≈跟踪指数的全收益再扣基金费用）；选「现金分红」则每期分红按当日在册份额（不含当日新买入）发现金、不再生息，期末资产 = 持仓市值 + 现金池，对照线同样分红入池。基金净值已含费用与分红，但历史比指数短。纳指100 在 2014-02-18 前为 QQQ 复权价折算拼接，仅作趋势参考。历史模拟不代表未来收益。</div>
   </div>
 </div>
 
@@ -179,13 +188,22 @@ function buildIndex(idx) {
   }
   return pts.length ? { code: idx, pts } : null;
 }
-// 红利低波50「现金分红」模式数据：未复权单位净值 + 每份分红事件表（kline_data.js 的 DCA_FUND_META）
+// 红利低波50（场外基金）现金分红口径：DCA_FUND_META 由 kline_data.py 抓取合成——
+// navs=[[日,单位净值]]、divs=[[日,每份分红额]]。g 用真实单位净值（分红按真实份数折现
+// 要用元），现金池每笔 = 每份分红 × 当日在册份额（不含当日新买入），不再生息
 function buildFundCashSeries() {
   const meta = (window.DCA_FUND_META || {})['红利低波50'];
-  if (!meta || !Array.isArray(meta.navs) || !meta.navs.length) return null;
+  const navs = (meta && meta.navs) || [];
+  if (navs.length < 30) return null;
+  const pts = [];
+  for (const [d, nav] of navs) {
+    if (!d || !nav) continue;
+    pts.push({ d: new Date(d), g: nav });
+  }
+  if (pts.length < 30) return null;
   const divMap = {};
-  (meta.divs || []).forEach(([d, amt]) => { divMap[d] = (divMap[d] || 0) + Number(amt || 0); });
-  const pts = meta.navs.map(([d, v]) => ({ d: new Date(d), g: Number(v) }));
+  (meta.divs || []).forEach(([d, div]) => { if (d && div > 0) divMap[d] = div; });
+  pts.sort((a, b) => a.d - b.d);
   return { code: '红利低波50', pts, divMap };
 }
 function updateIdxHint() {
@@ -314,7 +332,7 @@ function renderChart(labels, invested, dcaVal, lumpVal) {
 function run() {
   const amount = Number($('#amount').value);
   if (!(amount > 0)) { showMsg('每次投入需大于 0 元'); return; }
-  const cashMode = $('#idx').value === '红利低波50' && $('#div-mode').value === 'cash';
+  const cashMode = $('#idx').value === '红利低波50' && $('#divmode').value === 'cash';
   const s = cashMode ? buildFundCashSeries() : buildIndex($('#idx').value);
   if (!s || s.pts.length < 30) { showMsg('日K/净值数据不足：请先运行 scrape.py 生成 kline_data.js'); return; }
   SERIES = s;
