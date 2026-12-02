@@ -734,6 +734,7 @@ function applyData(d) {
   window.__SPARK_LEN = window.__SPARK_LEN || {};
   window.__SPARK_UP = window.__SPARK_UP || {};
   window.__SPARK_PTS = {};
+  window.__BAKED_MIN = {};   // 烤库分时（上一交易日全天收盘线）：收市卡实时链全断时的兜底画材
   [['spark-ndx', '纳指100', 0], ['spark-spx', '标普500', 1], ['spark-sh', '上证指数', 1], ['spark-cyb', '创业板指', 1],
    ['spark-hs', '恒生科技', 1], ['spark-dv', '红利低波', 1],
    ['spark-kr', '韩国综合', 1], ['spark-jp', '日经225', 1]].forEach(([id, name, fb]) => {
@@ -745,6 +746,7 @@ function applyData(d) {
       : (fb && q && q.price != null && q.change != null ? q.price - q.change : null);
     if (ref != null) window.__SPARK_PRE[id] = ref;
     if (q && q.change != null) window.__SPARK_UP[id] = q.change >= 0;
+    if (m && Array.isArray(m.pts) && m.pts.length >= 2) window.__BAKED_MIN[id] = m.pts;
   });
   render();
 }
@@ -1319,6 +1321,25 @@ document.querySelectorAll('.chart-block').forEach(block => {
         .then(paint)
         .catch(() => {}));
   }
+  // 收市整链兜底：实时分时三级全退时，收市卡直接画烤库分时（最近一个交易日的全天
+  // 收盘线，data.js 里现成的 index_minutes）。「分时源受阻，等下一轮」对收市卡是空话：
+  // 120 秒轮询对收市卡早已停摆（minutePull 非 once 直接 return），空白曲线会一直挂到
+  // 访客手动刷新。开市中绝不走这条路——烤库对开市而言永远是昨日线，把旧线当实时画
+  // 出去比空白更误导，那些卡留提示、等下一轮即可。tq 卡画完顺手把价格也用烤库末点
+  // 点亮（paintTqFromBaked 自带 150 秒快照防抢跑与开市闸）
+  function drawBakedMinute(m) {
+    const pts = (window.__BAKED_MIN || {})[m.sparkId];
+    const ref = (window.__SPARK_PRE || {})[m.sparkId];
+    if (!pts || pts.length < 2) { sparkHint(m.sparkId, true); return; }
+    drawSpark(m.sparkId, pts, ref, mktSlots(m));
+    sparkHint(m.sparkId, false);
+    window.__SPARK_PTS = window.__SPARK_PTS || {};
+    window.__SPARK_PTS[m.sparkId] = pts;
+    window.__SPARK_LEN = window.__SPARK_LEN || {};
+    window.__SPARK_LEN[m.sparkId] = pts.length;
+    if (m.tq) paintTqFromBaked(m);
+  }
+
   function minutePull(m, once) {
     const open = mktOpen(m);
     paintTqFromBaked(m);
@@ -1372,7 +1393,10 @@ document.querySelectorAll('.chart-block').forEach(block => {
           }
         }
       })
-      .catch(() => sparkHint(m.sparkId, true));   // 三级全退（东财封波/冻线全被拒收）：亮提示
+      .catch(() => {
+        if (!open) { drawBakedMinute(m); return; }   // 收市：烤库上一交易日线顶上，不空等停摆的下一轮
+        sparkHint(m.sparkId, true);                  // 开市：三级全退（东财封波/冻线全被拒收），等下一轮
+      });
   }
   // 两只节律自 2026-12-02 分开走——分时补帧由 60 秒降频到 120 秒（东财分钟才走一格，
   // 分时请求减半；右端观感不受影响：尾点盖写走的是快照通道，节律没动）：
