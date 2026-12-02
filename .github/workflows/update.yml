@@ -25,15 +25,14 @@ jobs:
       - name: 运行抓取脚本
         run: python scrape.py
 
-      - name: 提交数据（public + 根目录）
+      - name: 提交数据
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          cp public/data.json public/data.js public/kline_data.js .
-          git add public data.json data.js kline_data.js
-          if git diff --cached --quiet; then
-            echo "数据无变化，跳过提交"
-          else
-            git commit -m "更新基金数据 $(date -u +%Y-%m-%d)"
-            git push
-          fi
+       git config user.name "github-actions[bot]"
+       git config user.email "github-actions[bot]@users.noreply.github.com"
+       git add public
+       if git diff --cached --quiet; then
+         echo "数据无变化，跳过提交"
+       else
+         git commit -m "更新基金数据 $(date -u +%Y-%m-%d)"
+         git push
+       fi
