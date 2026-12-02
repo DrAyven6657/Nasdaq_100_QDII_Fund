@@ -787,11 +787,12 @@ document.querySelectorAll('.chart-block').forEach(block => {
    通道：yingman.chitong-indextracking.xyz（自有域名 → index-tracking Worker → 新浪行情）
    覆盖：纳斯达克100 / 标普500（美股 gb_ 现货）、上证指数 / 创业板指（A股）、
          恒生科技（港股 rt_hkHSTECH）、红利低波（中证 H30269，东财「2.」市场号）、
-         日经225 / 韩国综合（免费源没有活码，唯东财可取——三张卡同为 tq：随分时轮询刷新）
+         日经225 / 韩国综合（免费源没有活码，唯东财可取——三张卡同为 tq：报价走 60 秒快照轮询）
    取数原则：有腾讯/新浪的先用腾讯/新浪，东财只当兜底或唯一源（见 fetchTrends 降级链）
    首屏：行情卡先显「获取中」占位，实时链第一帧直接点亮（烤库 data.js 不再上行情卡，
         只供基金净值表与指数日K）；实时链全断时卡片保持占位、曲线留白。
-   行为：任一市场开盘时段每 5 秒刷新；全部收盘时不发请求；
+   行为：报价任一市场开市每 5 秒；tq /quote 快照每 60 秒（收市也拉，收盘价以快照为准）；
+        分时补帧每 120 秒（2026-12-02 自 60 秒降频，分时请求减半、尾点观感由快照盖写兜住）；
         单次失败静默跳过（卡片保持原值），连挂 3 次自动歇 30 秒；
         任何异常均不影响页面原有功能。 ───────────────────────────── */
 (function () {
@@ -801,7 +802,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
     // 免费源不存在（新浪无美股分时、腾讯美股只回单点、东财 100.NDX100 死）。QQQ 与指数
     // 当日走势高度一致，迷你线不展示数值；红绿仍按纳指100 自己的昨收/现价计算。
     // A 股分时主源=腾讯分钟线（经 Worker /tminute，实测最稳），东财 trends2 经 CF 兜底；
-    // 东财通道间歇性 520：页面每 60 秒轮询自动补帧，失败保留上一帧。
+    // 东财通道间歇性 520：页面每 120 秒轮询自动补帧，失败保留上一帧。
     { code: 'gb_ndx',   secid: '105.QQQ',    us: 1, mkt: 'us', priceId: 'price-ndx', changeId: 'change-ndx', sparkId: 'spark-ndx' },   // 纳斯达克100
     { code: 'gb_inx',   secid: '100.SPX',    us: 1, mkt: 'us', livePre: 1, priceId: 'price-spx', changeId: 'change-spx', sparkId: 'spark-spx' },   // 标普500
     { code: 'sh000001', secid: '1.000001',   us: 0, livePre: 1, tcode: 'sh000001', priceId: 'price-sh',  changeId: 'change-sh',  sparkId: 'spark-sh' },    // 上证指数
@@ -811,18 +812,18 @@ document.querySelectorAll('.chart-block').forEach(block => {
     { code: 'rt_hkHSTECH', secid: '124.HSTECH', us: 0, mkt: 'hk', livePre: 1, tcode: 'hkHSTECH', priceId: 'price-hs', changeId: 'change-hs', sparkId: 'spark-hs' },  // 恒生科技
     // 红利低波（中证红利低波动指数 H30269，东财市场号 2）：新浪 sh/cs 前缀实测全空码、
     // 腾讯快照码 csH30269 不在本页 5 秒快照通道（新浪序列）内——快照与分时同走东财一路
-    // （tq=「trend quote」，由 60 秒分时轮询顺带刷新报价，末点=现价、preClose=昨收），
+    // （tq=「trend quote」：报价 60 秒快照轮询、分时 120 秒补帧；快照断供时末点=现价、preClose=昨收），
     // 时段/槽位/换日体检全部按 mkt 缺省的 A 股口径走
     { code: '', secid: '2.H30269', us: 0, tq: 1, priceId: 'price-dv', changeId: 'change-dv', sparkId: 'spark-dv' },                          // 红利低波
     // 日经225：东财 100.N225 唯一实时源——东证 9:00~11:30/12:30~15:30 东京时间（接口输出
     // 北京时间 08:00 起、全天 331 行）。新浪 int_nikkei 实测是整族冻结的旧快照不能用
     // （对照实验 2026-11-25：同家族 int_sp500=6643.70，而腾讯/东财双方实时 7201.09，
-    // 隔着半年），腾讯无日韩代码——快照与分时同走东财一路（tq=「trend quote」，
-    // 由 60 秒分时轮询顺带刷新报价，末点=现价、preClose=昨收）
+    // 隔着半年），腾讯无日韩代码——快照与分时同走东财一路（tq=「trend quote」：
+    // 报价 60 秒快照轮询、分时 120 秒补帧；快照断供时末点=现价、preClose=昨收）
     { code: '', secid: '100.N225', us: 0, mkt: 'jp', tq: 1, priceId: 'price-jp', changeId: 'change-jp', sparkId: 'spark-jp' },                        // 日经225
     // 韩国综合 KOSPI：新浪 int_kospi 等全系变体与腾讯 kr 系代码实测全部空码——两个免费
-    // 快照源都没有这个指数，唯东财可取：快照直接读分时端点（末点=现价、preClose=昨收），
-    // 由 60 秒分时轮询顺带刷新价格（tq=「trend quote」，不走 5 秒快照）
+    // 快照源都没有这个指数，唯东财可取（tq=「trend quote」：报价 60 秒 /quote 快照轮询、
+    // 分时 120 秒补帧；快照断供时末点=现价、preClose=昨收，不走 5 秒快照）
     { code: '', secid: '100.KS11', us: 0, mkt: 'kr', tq: 1, priceId: 'price-kr', changeId: 'change-kr', sparkId: 'spark-kr' },                        // 韩国综合
   ];
   // 新浪美股 gb_ 字段：0名称 1最新价 2涨跌幅% 3报价时间(北京) 4涨跌额 5开 6高 7低
@@ -1023,7 +1024,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
     if (pre < lo * 0.85 || pre > hi * 1.15) return;
     // 同日体检：快照口径昨收（prev=price−chg）必须与曲线基准（pre）同日同源，偏差
     // 大于 0.4% 说明两侧挂着不同交易日、或其一为脏快照——原式会把跨日差按比例灌进
-    // 末点（KOSPI ±5% 级场景即数百点竖跳）。真正的换日由 60 秒分时整线替换完成，
+    // 末点（KOSPI ±5% 级场景即数百点竖跳）。真正的换日由 120 秒分时整线替换完成，
     // 不用尾点硬凑；纳指100（QQQ 量纲 vs 指数快照）也天然被这道拦住
     if (Math.abs(prev - pre) > Math.abs(pre) * 0.004 + 1e-9) return;
     // 竖跳体检：新尾点与相邻前点的差超过「曲线日内振幅 ×35%」（保底昨收 ×0.2%）视为
@@ -1119,7 +1120,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
       .then(txt => {
         clearTimeout(timer);
         MAP.forEach(m => {
-          if (!m.code) return;   // tq 指数（韩国综合）无快照码，报价随分时轮询刷新
+          if (!m.code) return;   // tq 指数无快照码，报价随 60 秒 /quote 快照轮询刷新
           const mtch = txt.match(new RegExp('hq_str_' + m.code + '="([^"]*)"'));
           if (mtch) apply(m, mtch[1].split(','));
         });
@@ -1138,7 +1139,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
   // 分时取数降级链：腾讯分钟线（/tminute，A 股/港股主源、实测最稳）→ 东财经 CF（/trends）
   // → 访客浏览器直连东财（最终兜底）。东财会成波地封 Cloudflare 机房 IP（整条 /trends 一齐
   // 520，一波可持续几分钟到更久）；封锁波高峰时它连浏览器直连也会按指纹掐断（2026-11-25
-  // 实测：同几分钟内 urllib 能通、页面 fetch 被拒），这类时段只能靠 60 秒轮询等到波谷。
+  // 实测：同几分钟内 urllib 能通、页面 fetch 被拒），这类时段只能靠 120 秒轮询等到波谷。
   function fetchTrends(m) {
     const urls = [];
     if (m.tcode) urls.push(RT_PROXY + 'tminute?code=' + m.tcode);
@@ -1267,7 +1268,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
     const tv = t < 360 ? t + 1440 : t;
     return tv >= expectedTailMin(m) - TAIL_TOL;
   }
-  // 分时迷你线：每 60 秒按各自市场开盘状态增量刷新（报价接口只有快照，分时序列走 Worker /trends）
+  // 分时迷你线：每 120 秒按各自市场开盘状态增量刷新（报价接口只有快照，分时序列走 Worker /trends）
   // tq 末点兜底：日经225/韩国综合/红利低波 三张 tq 卡的快照链路（/quote）失手且 150 秒内
   // 没修好时，用「已画出的分时」末点当最新价上卡（顺带点亮「收盘」角标）。首屏烤库线已取消，
   // __SPARK_PTS 只装
@@ -1321,7 +1322,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
   function minutePull(m, once) {
     const open = mktOpen(m);
     paintTqFromBaked(m);
-    // 开市逐分钟补帧；非开市仅进页面时补拉一次（此后保持画面，60 秒轮询不再打扰）
+    // 开市逐分钟补帧；非开市仅进页面时补拉一次（此后保持画面，120 秒轮询不再打扰）
     if (!open) { if (!once || m._closed) return; m._closed = 1; }
     fetchTrends(m)
       .then(j => {
@@ -1373,12 +1374,19 @@ document.querySelectorAll('.chart-block').forEach(block => {
       })
       .catch(() => sparkHint(m.sparkId, true));   // 三级全退（东财封波/冻线全被拒收）：亮提示
   }
+  // 两只节律自 2026-12-02 分开走——分时补帧由 60 秒降频到 120 秒（东财分钟才走一格，
+  // 分时请求减半；右端观感不受影响：尾点盖写走的是快照通道，节律没动）：
+  // · 60 秒：开盘换日体检（纯本地不加重请求）+ tq /quote 快照轮询（价格数字一分钟一刷不变）
+  // · 120 秒：分时补帧 minutePull
   setInterval(() => {
     if (Date.now() < restUntil) return;
-    MAP.forEach(clearStaleBaked);   // 先做开盘换日体检（盘中跨过开盘时刻也能及时换线），再补帧
+    MAP.forEach(clearStaleBaked);   // 开盘换日体检（盘中跨过开盘时刻也能及时清掉旧全天线）
     pollTqQuotes(true);             // 韩日价格收市也拉：收盘价与昨收以 /quote 快照为准，不随被冻结的分时尾点走样
-    MAP.forEach(minutePull);
   }, 60000);
+  setInterval(() => {
+    if (Date.now() < restUntil) return;
+    MAP.forEach(minutePull);
+  }, 120000);
   // 实时圆点统一呼吸：所有开市卡共用同一只时钟（CSS 动画各元素起拍时刻不同、相位参差，
   // 看着难受）。余弦呼吸每 60ms 算一步，缩放/透明度写进全局 CSS 变量，所有 ::before 同步跟读。
   (function () {
