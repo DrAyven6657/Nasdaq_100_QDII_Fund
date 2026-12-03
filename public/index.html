@@ -824,7 +824,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
     // 时段/槽位/换日体检全部按 mkt 缺省的 A 股口径。原「红利低波」（中证 H30269）
     // 2026-12-03 改换——该指数在新浪/腾讯都无 5 秒级快照码，只能走 60 秒 tq 特批，
     // 而 ETF 是全场标准通道；且 ETF 点位与定投基金日常口径更贴近
-    { code: 'sh515450', secid: '1.515450', us: 0, livePre: 1, tcode: 'sh515450', priceId: 'price-dv', changeId: 'change-dv', sparkId: 'spark-dv' },         // 南方红利低波50
+    { code: 'sh515450', secid: '1.515450', us: 0, livePre: 1, etf: 1, tcode: 'sh515450', priceId: 'price-dv', changeId: 'change-dv', sparkId: 'spark-dv' },      // 南方红利低波50
   ];
   // 新浪美股 gb_ 字段：0名称 1最新价 2涨跌幅% 3报价时间(北京) 4涨跌额 5开 6高 7低
   // 新浪A股字段：0名称 1今开 2昨收 3最新价 … 30日期 31时间(北京)
@@ -1340,17 +1340,22 @@ document.querySelectorAll('.chart-block').forEach(block => {
     fetchTrends(m)
       .then(j => {
         const parsed = parseTrends(j, m);   // { pts: 点位序列, day: 行自带交易日（可空） }
-        const pts = parsed.pts;
+        let pts = parsed.pts;               // let：ETF 收市后要裁掉盘后行（见下方裁槽）
         const act = todayLineActive(m.mkt);     // 今天这条线已在生成（开市/午休/日盘收后…）
         const avail = sessionElapsedMin(m); // 全天口径：午休、盘后间歇也给出「今日应有点数」
         const todayStr = shToday();
-        // 开盘换日体检（升级）：上一交易日的线在「今天这条线已在生成」的任何时段都不得
-        // 顶着——判据①点数远超今日应有点数（原规则，现覆盖午休/盘后间歇）；②行自带
-        // 日期≠今天（日盘收后点数打平时的唯一铁证；美股分时行跨北京零点、东财美股序列
-        // 滞后到下个美盘才翻新，②对美股停用）。act=false（周末/次晨开盘前）两条全不
-        // 启用——那时上一交易日的全天线正是该显示的
-        if (act && avail >= 0 && pts.length > avail + 10) return;
+        // 开盘换日体检（2026-12-03 v2）：行自带日期是铁证——day 已知且≠今天 → 拒；
+        // day=今天的新线一律不拒（沪市 ETF 收盘后分钟序列带盘后固定价格交易行至
+        // 15:30，腾讯实测 267 行 > A 股全天 241 行，day 却是今天——若用「点数远超
+        // 今日应有」判定会把这条好线当旧全天线误杀，2026-12-03 收盘后实测撞上）。
+        // day 拿不到的源才退化用点数超标判定（美股行跨北京零点、day 口径不同，
+        // 两条体检对美股一律停用）。act=false（周末/次晨开盘前）全不启用——
+        // 那时上一交易日的全天线正是该显示的
         if (act && m.us !== 1 && parsed.day && parsed.day !== todayStr) return;
+        if (act && m.us !== 1 && !parsed.day && avail >= 0 && pts.length > avail + 10) return;
+        // 沪市 ETF 卡（南方红利低波50）：收市后裁掉盘后固定价格交易行（15:00 之后段），
+        // 齐平 A 股全天 241 行槽位——不裁的话尾段二十几行整体挤在 15:00 一个像素上
+        if (m.etf && pts.length > 241 && avail >= 240) pts = pts.slice(0, 241);
         // 画线基准（虚线）：今天的新线优先用数据行自带的 preClose（与曲线同源同日——
         // 快照通道全断时也不会挂错昨收日）；其次 tq 快照刚更新过的昨收；最后才是烤库
         // 基准——东财分时换日滞后期间，烤库自带的昨收是上一交易日的，位置会画错
