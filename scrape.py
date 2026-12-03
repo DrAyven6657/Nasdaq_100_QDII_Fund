@@ -410,6 +410,10 @@ def fetch_index_minutes(index_quotes=None):
                 time.sleep(2.0)
         if got:
             pts, minute_date, label, east_pre = got
+            # 沪市 ETF（南方红利低波50）收盘后分钟带盘后固定价格交易行（至 15:30，
+            # 腾讯实测 267 行），裁齐 A 股全天 241 行槽位，免得尾段挤在一个点上
+            if name == "南方红利低波50" and len(pts) > 241:
+                pts = pts[:241]
             if name == "纳指100":
                 pre = _qqq_prev_close(minute_date)
             else:
