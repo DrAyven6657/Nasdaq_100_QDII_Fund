@@ -29,6 +29,7 @@ QQQ 前缀改用新浪 qqq 原始价（不复权）。
   起持续 520，仅作最后手段）。各来源均不可用时跳过前缀，纳指100 退为 2014 年起原始序列。
 """
 import urllib.request
+import urllib.parse
 import json
 import re
 import time
@@ -57,6 +58,17 @@ SYMBOLS = {
     "纳指100": ("sinaus", ".ndx"),        # 新浪纳指100（2014-02-18 起）
     "标普500": ("eastmoney", "100.SPX"),  # 东财（1986-03-17 起，前复权）
     "上证指数": ("sina", "sh000001"),     # 新浪（1990-12-19 起）
+    # 以下三个走东财海外指数市场号（经 Worker /kline 代取）。
+    # 实测 2026-12-03：N225 全历史 9728 根（1987-04 起）、HSTECH 2935 根（2014-12-31
+    # 基日 3000 点起，2020-07 发布但基日回溯）；东财对单次请求偶发 520，
+    # fetch_kline 的 Worker+直连×3 重试链足够吸收。
+    # 例外——韩国综合不能用东财日K：其 2026-02~2026-11 段与东财自家快照口径矛盾
+    # （2026-04-08 单日 +6.9% 起连爬至 9114 再回 5495，KOSPI 无此走势；实测 fqt=0/1
+    # 同脏，非复权因素），换 Yahoo ^KS11 作主源（纯净原始点位，需 Worker v3.3 的
+    # vendor=yahoo 路由；Yahoo 数据线大陆直连不通，只能经 CF 边缘）。
+    "恒生科技": ("eastmoney", "124.HSTECH"),
+    "日经225":  ("eastmoney", "100.N225"),
+    "韩国综合": ("yahoo", "^KS11"),
 }
 # 纳指100 拼接前缀 ETF：东财 105.QQQ 已持续 520（2026-11 起），改用新浪 qqq 原始价
 QQQ_SRC = ("sinaus", "qqq")
@@ -77,6 +89,7 @@ def _parse_kline(vendor, txt):
     新浪A股：[{day,open,high,low,close,volume}, ...]（字符串值）
     新浪美股：[{d,o,h,l,c,v,a}, ...]
     东财：{data:{klines:["日期,开盘,收盘,最高,最低,成交量", ...]}}
+    yahoo：Worker v3.3 已把它转成与东财完全一致的行格式，同分支解析。
     """
     def _rows(pairs):
         out = []
@@ -96,7 +109,7 @@ def _parse_kline(vendor, txt):
         data = json.loads(txt)
     except ValueError:
         return []
-    if vendor == "eastmoney":
+    if vendor in ("eastmoney", "yahoo"):
         lines = (data.get("data") or {}).get("klines") or []
         return _rows(line.split(",")[:6] for line in lines if len(line.split(",")) >= 6)
     arr = data if isinstance(data, list) else []
@@ -126,10 +139,17 @@ def fetch_kline(vendor, code):
         worker_q = f"?vendor=eastmoney&symbol={code}"
         direct = EM_K.format(secid=code)
         referer = "https://quote.eastmoney.com/"
+    elif vendor == "yahoo":
+        # Yahoo 日K（Worker v3.3 vendor=yahoo 路由，东财 KS11 污染数据的替代源）。
+        # 大陆网络直连 Yahoo 图表接口不通（2026-12-03 实测），只走 CF 边缘，无直连兜底。
+        worker_q = f"?vendor=yahoo&symbol={urllib.parse.quote(code, safe='')}"
+        direct = None
+        referer = ""
     else:
         return []
 
-    for url in (WORKER + worker_q, direct):
+    targets = [WORKER + worker_q] + ([direct] if direct else [])
+    for url in targets:
         for attempt in range(3):
             try:
                 req = urllib.request.Request(
@@ -286,6 +306,16 @@ def _dense(rows):
     )
 
 
+# 韩综/日经的全历史近半世纪（1980/1987 年起），长尾对默认 126 天与最长 10 年档都无增量，
+# 却给 kline_data.js 白添 ~40% 体积——统一从 2000 年起截断入图；恒生科技 2014 年起，
+# 未到裁剪线则原样保留。
+KLINE_CLIP_START = "2000-01-01"
+
+
+def _clip_rows(rows):
+    return [r for r in rows if r["d"] >= KLINE_CLIP_START]
+
+
 def _pack(rows):
     """dict 行压缩为紧凑数组 [日期,开,收,高,低,量] 再序列化（省去每行重复的键名）。"""
     return [[r["d"], r["o"], r["c"], r["h"], r["l"], r["v"]] for r in rows]
@@ -439,6 +469,31 @@ def build():
         sse = old["上证指数"]
         print("  [兜底] 上证指数 抓取失败，沿用旧的指数日K")
     out["上证指数"] = sse
+    time.sleep(0.3)
+
+    # ---- 恒生科技：东财全量（2014-12-31 基日 3000 点起）；抓取失败沿用旧数据 ----
+    hst = fetch_kline(*SYMBOLS["恒生科技"])
+    if not hst and old and old.get("恒生科技"):
+        hst = old["恒生科技"]
+        print("  [兜底] 恒生科技 抓取失败，沿用旧的指数日K")
+    out["恒生科技"] = _clip_rows(hst)
+    time.sleep(0.3)
+
+    # ---- 日经225：东财全量（1987-04 起，2000 年起入图）；抓取失败沿用旧数据 ----
+    n225 = fetch_kline(*SYMBOLS["日经225"])
+    if not n225 and old and old.get("日经225"):
+        n225 = old["日经225"]
+        print("  [兜底] 日经225 抓取失败，沿用旧的指数日K")
+    out["日经225"] = _clip_rows(n225)
+    time.sleep(0.3)
+
+    # ---- 韩国综合：Yahoo ^KS11 全量（Worker v3.3 转东财行格式，2000 年起入图）；
+    #      原东财源 2026-02~11 段污染（取证见 SYMBOLS 注释）；抓取失败沿用旧数据 ----
+    ks11 = fetch_kline(*SYMBOLS["韩国综合"])
+    if not ks11 and old and old.get("韩国综合"):
+        ks11 = old["韩国综合"]
+        print("  [兜底] 韩国综合 抓取失败，沿用旧的指数日K")
+    out["韩国综合"] = _clip_rows(ks11)
     time.sleep(0.3)
 
     # ---- 定投场外基金（dca.html 选项）：基金复权净值全历史；失败沿用旧数据 ----
