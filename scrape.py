@@ -251,55 +251,19 @@ INDEX_QUOTES = {
 }
 
 
-# ---------------------------------------------------------------- 韩日指数（唯东财可取）
-# 新浪 int_ 国际指数家族实测是整族冻结的旧收盘快照（对照实验 2026-11-25：同家族
-# int_sp500=6643.70，与腾讯/东财双方实时的 7201.09 都对不上，int_nikkei 同理停更），
-# 腾讯无日韩指数代码——日经225/韩国综合的免费实时源唯东财一家。
-# 快照读 trends2（末点=现价、昨收=preClose），分时用同一份序列，进程内缓存免二次抓取。
-_EAST_TRENDS_CACHE = {}
-
-
-def _east_index_trends(secid):
-    """东财世界指数当日分时（韩日唯一实时源）：返回 (昨收, 分钟点列表)。
-
-    Worker /trends 优先、直连东财兜底（东财对机房 IP 间歇 520，各 2 次 × 2 秒重试）；
-    命中 _EAST_TRENDS_CACHE 直接返回——与 fetch_index_quotes 的快照共用一次请求。
-    """
-    import kline_data
-    if _EAST_TRENDS_CACHE.get(secid):
-        c = _EAST_TRENDS_CACHE[secid]
-        return c["pre"], c["pts"]
-    urls = [
-        f"{kline_data.WORKER_HOST}/trends?secid={secid}",
-        ("https://push2his.eastmoney.com/api/qt/stock/trends2/get"
-         f"?secid={secid}&fields1=f1,f2,f3,f7,f8&fields2=f51,f53,f56,f58&ndays=1&iscr=0"),
-    ]
-    last_err = None
-    for url in urls:
-        for _ in range(3):   # 东财闪断重试
-            try:
-                d = json.loads(fetch(url, raw=True)).get("data") or {}
-                rows = d.get("trends") or []
-                pts = [float(r.split(",")[1]) for r in rows if "," in r]
-                pre = float(d.get("preClose") or 0)
-                if len(pts) >= 5 and pre > 0:
-                    _EAST_TRENDS_CACHE[secid] = {"pre": pre, "pts": pts}
-                    return pre, pts
-                raise ValueError("trends2 数据不完整（点数不足或缺昨收）")
-            except Exception as e:  # noqa
-                last_err = e
-            time.sleep(2.0)
-    raise last_err or RuntimeError(f"{secid} trends2 不可用")
+# ---------------------------------------------------------------- 韩日指数下架（2026-12-03）
+# 此前日经225/韩国综合唯东财可取（新浪 int_ 国际指数家族实测是整族冻结的旧收盘
+# 快照、腾讯无日韩代码），快照与分时都经东财 trends2——两卡下架后
+# 该专用通道（_east_index_trends）一并移除，重上桌时可从同日 index.html 的移除留痕找回。
 
 
 def fetch_index_quotes():
-    """抓取八项指数卡片的实时点位与今日涨跌（点数、百分比）。
+    """抓取六项指数卡片的实时点位与今日涨跌（点数、百分比）。
 
     返回 {"纳指100": {"name":..., "price":..., "change":..., "pct":...}, ...}
-    取数原则：有腾讯/新浪的先用腾讯/新浪，东财只当兜底或唯一源（东财最后）：
+    取数原则：有腾讯/新浪的先用腾讯/新浪，东财只当兜底或唯一源：
     纳指100/标普500/上证/创业板/恒生科技/红利低波 → 腾讯（f[3]=点位, f[31]=涨跌点数,
-    f[32]=涨跌百分比）；日经225/韩国综合 → 唯东财可取
-    （新浪 int_ 家族冻结、腾讯无码，trends2 末点=现价，见 _east_index_trends）。
+    f[32]=涨跌百分比）。
     """
     result = {}
     symbols = ",".join(INDEX_QUOTES.values())
@@ -334,20 +298,7 @@ def fetch_index_quotes():
             "change": _fnum(31),
             "pct": _fnum(32),
         }
-    # 日经225 / 韩国综合：新浪 int_ 家族冻结、腾讯无码——唯东财可取，trends2 端点
-    #（末点=现价，昨收=preClose，涨跌按官方口径「现价−昨收」）
-    for name_, secid_ in (("日经225", "100.N225"), ("韩国综合", "100.KS11")):
-        try:
-            pre, pts = _east_index_trends(secid_)
-            price = pts[-1]
-            result[name_] = {
-                "name": name_,
-                "price": price,
-                "change": price - pre,
-                "pct": (price - pre) / pre * 100,
-            }
-        except Exception as e:  # noqa
-            print(f"  [提示] {name_} 快照获取失败: {e}")
+    # 日经225 / 韩国综合两键已随卡片下架移除（2026-12-03，残键由 main() 统一清）
     return result
 
 
@@ -399,7 +350,7 @@ def _tencent_minutes(code):
 
 
 def fetch_index_minutes(index_quotes=None):
-    """抓取八项行情卡的当日分时，供卡片迷你走势线（离线/file:// 时的静态底图）。
+    """抓取六项行情卡的当日分时，供卡片迷你走势线（离线/file:// 时的静态底图）。
 
     返回 {名称: {"pre": 昨收（与曲线同量纲）, "pts": [当日分钟价格, …]}}，
     获取失败的项不进结果。序列不足「全天下限」（MIN_PTS）的同样视为失败——
@@ -407,30 +358,25 @@ def fetch_index_minutes(index_quotes=None):
     源优先级（有腾讯/新浪先用腾讯/新浪，东财最后）：
     A 股/港股（上证/创业板/恒生科技）先走腾讯 minute/query 直连（实测最稳，
     港股午休行自动省略），失败再退东财 trends2 经 CF（间歇 520，6 次 × 2 秒重试）；
-    美股/韩日指数两家免费源都没有分时接口（新浪国际无分钟序列、腾讯无日韩代码），
-    东财是唯一来源，直接经 CF；日经225/韩国综合复用快照阶段的缓存；
+    美股（纳指100/标普500）两家免费源都没有分时接口（新浪国际无分钟序列、
+    腾讯美股只回单点），东财是唯一来源，直接经 CF；
     红利低波（中证指数，腾讯无分时）分时 = 东财 2.H30269 经 CF（A股口径）。
+    日经225/韩国综合分时已随卡片下架移除（2026-12-03）。
     """
     import kline_data
     secids = {"纳指100": "105.QQQ", "标普500": "100.SPX", "上证指数": "1.000001",
-              "创业板指": "0.399006", "恒生科技": "124.HSTECH", "红利低波": "2.H30269",
-              "韩国综合": "100.KS11", "日经225": "100.N225"}
+              "创业板指": "0.399006", "恒生科技": "124.HSTECH", "红利低波": "2.H30269"}
     tz_codes = {"上证指数": "sh000001", "创业板指": "sz399006", "恒生科技": "hkHSTECH"}
     # 各市场分时的「全天下限」点数（低于它视为抓取失败，沿用上次烤库值）：美股 391、
-    # A 股 241（含竞价行）、港股 331、韩股 391、日股 331。上游偶发吐出截断的半截序列
+    # A 股 241（含竞价行）、港股 331。上游偶发吐出截断的半截序列
     #（东财美股归档 2026-11-25 起长期只剩 211/391 根，更早还见过 45、200 根），
     # 半截线入库会把卡片画成「显示一半」。
     MIN_PTS = {"纳指100": 375, "标普500": 375, "上证指数": 230, "创业板指": 230,
-               "恒生科技": 315, "红利低波": 230, "韩国综合": 375, "日经225": 315}
+               "恒生科技": 315, "红利低波": 230}
     index_quotes = index_quotes or {}
     result = {}
     for name, secid in secids.items():
         got = None
-        # ⓪ 日经225/韩国综合：快照阶段已抓过 trends2（唯东财可取），直接复用不再二次请求
-        if name in ("日经225", "韩国综合"):
-            cached = _EAST_TRENDS_CACHE.get(secid)
-            if cached and cached.get("pts") and len(cached["pts"]) >= MIN_PTS.get(name, 5):
-                got = (cached["pts"], None, "东财", cached["pre"])
         # ① A 股/港股：腾讯分时直连
         if not got and name in tz_codes:
             pts = _tencent_minutes(tz_codes[name])
@@ -588,9 +534,11 @@ def main():
                 index_quotes.setdefault(k, v)
         except Exception:
             pass
-    # 旧文件可能带着已下架卡片的残键（2026-12-01 起黄金 9999 卡换成红利低波）：
-    # 按当前卡片清单清掉，免得 data.json 与页面 8 张卡对不上
-    index_quotes.pop("黄金9999", None)
+    # 旧文件可能带着已下架卡片的残键（2026-12-01 起黄金 9999 卡换成红利低波；
+    # 2026-12-03 起日经225/韩国综合下架）：按当前卡片清单清掉，免得 data.json
+    # 与页面卡片对不上
+    for dead in ("黄金9999", "日经225", "韩国综合"):
+        index_quotes.pop(dead, None)
     print(f"  指数点位: {', '.join(k + ' ' + str(v.get('price')) for k, v in index_quotes.items())}")
 
     # 指数当日分时（卡片迷你走势线底图）
@@ -605,7 +553,8 @@ def main():
                 index_minutes.setdefault(k, v)
         except Exception:
             pass
-    index_minutes.pop("黄金9999", None)   # 同上：黄金卡已下架，残键一并清
+    for dead in ("黄金9999", "日经225", "韩国综合"):
+        index_minutes.pop(dead, None)   # 同上：已下架卡的残键一并清
 
     updated = (datetime.datetime.utcnow() + datetime.timedelta(hours=8)).strftime("%Y-%m-%d %H:%M:%S")
     out = {
