@@ -738,6 +738,7 @@ function applyData(d) {
   window.__SPARK_UP = window.__SPARK_UP || {};
   window.__SPARK_PTS = {};
   window.__BAKED_MIN = {};
+  window.__BAKED_QUOTE = {};   // 烤库「昨日收盘+全天涨跌」:非开市时段卡片数字的权威口径
   [['spark-ndx', '纳指100', 0], ['spark-spx', '标普500', 1], ['spark-sh', '上证指数', 1], ['spark-cyb', '创业板指', 1],
    ['spark-hs', '恒生科技', 1], ['spark-dv', '南方红利低波50', 1]].forEach(([id, name, fb]) => {
     const m = mi[name], q = (d.index_quotes || {})[name];
@@ -748,8 +749,14 @@ function applyData(d) {
       : (fb && q && q.price != null && q.change != null ? q.price - q.change : null);
     if (ref != null) window.__SPARK_PRE[id] = ref;
     if (q && q.change != null) window.__SPARK_UP[id] = q.change >= 0;
+    if (q && q.price != null && q.change != null && q.pct != null) {
+      window.__BAKED_QUOTE[id] = { price: q.price, change: q.change, pct: q.pct };
+    }
     if (m && Array.isArray(m.pts) && m.pts.length >= 2) window.__BAKED_MIN[id] = m.pts;
   });
+  // 上一交易日的收盘口径此刻落卡:非开市时段卡片数字统一以烤库昨收为权威
+  //（见 apply 的非开市分流与 __idleRefresh;此时实时还没到或可能是凌晨错快照）
+  if (window.__idleRefresh) window.__idleRefresh();
   render();
 }
 
@@ -1026,6 +1033,14 @@ document.querySelectorAll('.chart-block').forEach(block => {
   function setIdle(m) {
     const priceEl = document.getElementById(m.priceId);
     if (!priceEl || !priceEl.classList.contains('wait') || mktOpen(m)) return;
+    const bq = (window.__BAKED_QUOTE || {})[m.sparkId];
+    if (bq && isFinite(bq.price) && isFinite(bq.change) && isFinite(bq.pct)) {
+      // 未开盘不空挂「未开盘」占位（2026-12-04 口径）：直接用烤库「昨日收盘+全天涨跌」
+      // 点亮，与上证这类凌晨仍拿得到昨收的卡同款；paintQuote 落位即摘 .wait，此后
+      // 不再重复走这里（夜间伪快照由 apply 顶部的「今开=0 甄别」拦下，同用烤库口径）
+      paintQuote(m, bq.price, bq.change, bq.pct);
+      return;
+    }
     if (priceEl.textContent === '未开盘') return;
     priceEl.textContent = '未开盘';
     const nameEl = priceEl.parentElement.querySelector('.quote-name');
@@ -1038,6 +1053,21 @@ document.querySelectorAll('.chart-block').forEach(block => {
   }
 
   function apply(m, f) {
+    // 非美股卡先做「伪快照」甄别（2026-12-04 09:09 竞价前实测取证）：新浪夜间跨日会把
+    // 快照滚成次日口径——今开=0，现价停在昨收的微尘上（上证 3664.0041 对昨收 3664.0214，
+    // 显示 -0.02/-0.00%，而上一交易日真实收盘是 3664.02 / -3.73 / -0.10%）、恒科直接
+    // 现价=昨收一字平、创业板指/ETF 现价干脆 0.000；日期/时间字段却照样滚到今天并实时
+    // 走表，拿日期识破不了。真交易日今开必大于 0（盘中、午休、收盘后都留着今开），
+    // 今开=0 即「今天还没真开过盘」——凌晨不放盘前假数据，假日全天伪快照也一并拦下，
+    // 一律以烤库「昨日收盘+全天涨跌」为权威点亮。美股 gb_ 卡不适用（夜间美股在市）
+    const openPx = parseFloat(m.code.indexOf('rt_hk') === 0 ? f[2] : f[1]);
+    if (m.code.indexOf('gb_') !== 0 && !(openPx > 0)) {
+      const bq = (window.__BAKED_QUOTE || {})[m.sparkId];
+      if (bq && isFinite(bq.price) && isFinite(bq.change) && isFinite(bq.pct)) {
+        paintQuote(m, bq.price, bq.change, bq.pct);
+        return;
+      }
+    }
     let price, pct, chg, hhmm;
     if (m.code.indexOf('gb_') === 0) {
       // 美股 gb_ 现货：1最新价 2涨跌幅% 3报价时间 4涨跌额
@@ -1421,7 +1451,11 @@ document.querySelectorAll('.chart-block').forEach(block => {
     tick();
     setInterval(tick, 60);
   })();
-  MAP.forEach(setIdle);                  // 进页面先把收市未落位的占位落成「未开盘」（落位后自动失效）
+  // applyData 播种完烤库行情后的统一回点（applyData 末尾回调）：同步 data.js 路在下面
+  // MAP.forEach(setIdle) 首扫已完成、回调是空操作；data.json 异步兜底路（data.js 缺席）
+  // 播种晚于第一帧拉取，靠这里把仍未落位的卡按烤库昨收补点亮
+  window.__idleRefresh = function () { MAP.forEach(setIdle); };
+  MAP.forEach(setIdle);                  // 进页面先把未落位的卡按烤库昨收点亮（无烤库才落「未开盘」占位）
   MAP.forEach(clearStaleBaked);          // 开盘换日体检：烤库里的昨日分时线在今天的会话时段一律先清下架
   MAP.forEach(m => minutePull(m, 1));    // 进页面立即补一次分时（开市画今天线，收市回落到上一交易日烤库线）
   pollTqQuotes(true);                    // 进页面立即修一次 tq 价格（快照含真实收盘与昨收，收盘后进页也正确）
