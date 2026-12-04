@@ -1,5 +1,5 @@
 window.FUND_DATA = {
-  "updated": "2026-12-04 18:19:47",
+  "updated": "2026-12-04 18:41:50",
   "note": "QDII 净值为滞后净值（T+1/T+2）。代销额度=天天基金渠道（单日限购金额）。",
   "funds": [
     {
@@ -256,9 +256,9 @@ window.FUND_DATA = {
       "index": "纳指100",
       "company": "易方达基金",
       "name": "易方达纳斯达克100ETF联接(QDII-LOF)A(人民币)",
-      "nav": 4.1126,
-      "nav_date": "2026-12-01",
-      "ret_1y": 2.05,
+      "nav": 4.1476,
+      "nav_date": "2026-12-02",
+      "ret_1y": 2.78,
       "otc_status": "暂停申购",
       "otc_limit": null,
       "tracking_error": 1.54,
@@ -351,9 +351,9 @@ window.FUND_DATA = {
       "index": "标普500",
       "company": "博时基金",
       "name": "博时标普500ETF联接A",
-      "nav": 5.3571,
-      "nav_date": "2026-12-01",
-      "ret_1y": 3.08,
+      "nav": 5.358,
+      "nav_date": "2026-12-02",
+      "ret_1y": 2.86,
       "otc_status": "暂停申购",
       "otc_limit": null,
       "tracking_error": 1.26,
