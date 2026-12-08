@@ -930,14 +930,15 @@ function applyData(d) {
   window.__SPARK_PTS = {};
   window.__BAKED_MIN = {};
   window.__BAKED_QUOTE = {};   // 烤库「昨日收盘+全天涨跌」:非开市时段卡片数字的权威口径
-  [['spark-ndx', '纳指100', 0], ['spark-spx', '标普500', 1], ['spark-qqq', 'QQQ', 1], ['spark-voo', 'VOO', 1],
-   ['spark-dji', '道琼斯', 1], ['spark-dia', 'DIA', 1],
+  [['spark-ndx', '纳指100', 0], ['spark-spx', '标普500', 0], ['spark-qqq', 'QQQ', 1], ['spark-voo', 'VOO', 1],
+   ['spark-dji', '道琼斯', 0], ['spark-dia', 'DIA', 1],
    ['spark-sh', '上证指数', 1], ['spark-cyb', '创业板指', 1],
    ['spark-hs', '恒生科技', 1], ['spark-dv', '南方红利低波50', 1]].forEach(([id, name, fb]) => {
     const m = mi[name], q = (d.index_quotes || {})[name];
-    // 末位 fb：昨收兜底开关。「点位-涨跌额」是指数口径，只对曲线同为指数口径的卡片安全；
-    // 纳指100 分时是 QQQ 口径（无兜底），烤库丢了 pre 就不播种基准——拿指数量纲基准
-    // 怼上 QQQ 曲线会撑爆 y 轴、把曲线压成一条直线
+    // 末位 fb：昨收兜底开关。「点位-涨跌额」是指数口径，只对曲线同为指数口径的卡片
+    // 安全；美股六卡的线 2026-12-08 起全为 ETF 口径（spk 代理：纳指100/标普500/道琼斯
+    // =QQQ/VOO/DIA 口径），指数口径的 index_quotes 不再喂基准（fb=0）——拿错量纲
+    // 基准怼上曲线会撑爆 y 轴、把曲线压成一条直线；QQQ/VOO/DIA 线=自身口径（fb=1）
     const ref = (m && m.pre != null) ? m.pre
       : (fb && q && q.price != null && q.change != null ? q.price - q.change : null);
     if (ref != null) window.__SPARK_PRE[id] = ref;
@@ -989,8 +990,9 @@ document.querySelectorAll('.chart-block').forEach(block => {
 <script>
 /* ── 实时行情插件 ──────────────────────────────────────────────
    通道：yingman.chitong-indextracking.xyz（自有域名 → index-tracking Worker → 新浪行情）
-   覆盖：纳斯达克100 / 标普500（美股 gb_ 现货；2026-12-08 起撤分时图只留价格）、
-         QQQ / VOO（美股 ETF 全天候价格卡：无分时、四阶段徽标，2026-12-08 新增）、
+   覆盖：纳斯达克100 / 标普500 / 道琼斯（美股 gb_ 现货；分时=CNBC 分钟柱，见 MAP
+         头注——2026-12-08 晚恢复分时并整体弃用东财分时通道）、
+         QQQ / VOO / DIA（美股 ETF 全天候卡：四阶段徽标+分时=CNBC，2026-12-08）、
          日经225 / 韩国综合 / 台湾加权（2026-12-08 新增，同晚定稿：台湾归中国组
          末位、日韩归亚太组；走 Worker /apquote、/apchart 两路由，失手
          回落 CNBC 浏览器直连，取数脚本在文件末尾自成一段）、
@@ -998,7 +1000,8 @@ document.querySelectorAll('.chart-block').forEach(block => {
          恒生科技（港股 rt_hkHSTECH）、南方红利低波50（沪市 ETF 515450 场内点位，与页脚
          定投联接基金 008163 同标；原「红利低波」中证 H30269 指数卡 2026-12-03 改换）。
          日经225 / 韩国综合两卡 2026-12-03 应要求整体移除（报价与分时俱撤）。
-   取数原则：有腾讯/新浪的先用腾讯/新浪，东财只当兜底或唯一源（见 fetchTrends 降级链）
+   取数原则：有腾讯/新浪的先用腾讯/新浪，东财只当兜底或唯一源；美股六卡除外——
+        分时全走 CNBC（东财对 CF 机房成波封禁，2026-12-08 起弃用，见 fetchUsChart）
    首屏：行情卡先显「获取中」占位，实时链第一帧直接点亮（烤库 data.js 不再上行情卡，
         只供基金净值表与指数日K）；实时链全断时卡片保持占位、曲线留白。
         收市且始终未落位的卡，占位由「获取中」改写「未开盘」（2026-12-03，setIdle）；
@@ -1010,22 +1013,28 @@ document.querySelectorAll('.chart-block').forEach(block => {
         任何异常均不影响页面原有功能。 ───────────────────────────── */
 (function () {
   const RT_PROXY = 'https://yingman.chitong-indextracking.xyz/';
+  // 美股分时（2026-12-08 晚定稿换源）：东财分时通道对 Cloudflare 机房成波封禁
+  // （虚空之子：根路由 /trends 全码 502，封波时连访客浏览器直连也被掐 RST），美股六卡
+  // 分时整体改走 CNBC ts-api 分钟柱，双腿=Worker /apchart 透传（v3.9 起白名单放行
+  // 美股三 ETF 符号）+ 浏览器直连 CNBC 兜底（该接口 CORS 全放行、实测国内可达）。
+  // spk = 画线用的 CNBC 符号。CNBC 分钟柱只回「最近 15 小时」：盘中 15 小时窗必
+  // 盖住当日常规时段；收市 15 小时后（北京时间次日下午起）昨线被切掉开盘段，改由
+  // 烤库全天线顶上（烤库美股班次在收盘后 15 小时窗内必拿到 391 根，见 scrape.py）。
+  // 指数卡（纳指100/标普500/道琼斯）的线=对应 ETF 柱——CNBC 对指数符号 15 小时
+  // 留窗、截断来得更早，且 ETF 与指数当日走势高度一致；沿用纳指100 的既有口径：
+  // 线不展示数值，数字红绿仍按指数自己的昨收/现价。虚线昨收基准一律走烤库同源
+  // pre（scrape.py 取数时已对齐 ETF 量纲）——实时快照喂基准会把「指数昨收 vs ETF 线」
+  // 两个量纲怼在一起（26454 vs 648），y 轴被撑爆、曲线压成一条直线。
   const MAP = [
-    // 纳指100 分时用东财 105.QQQ（Invesco 纳指100 旗舰 ETF）：真实纳指100 指数的分钟级
-    // 免费源不存在（新浪无美股分时、腾讯美股只回单点、东财 100.NDX100 死）。QQQ 与指数
-    // 当日走势高度一致，迷你线不展示数值；红绿仍按纳指100 自己的昨收/现价计算。
-    // A 股分时主源=腾讯分钟线（经 Worker /tminute，实测最稳），东财 trends2 经 CF 兜底；
-    // 东财通道间歇性 520：页面每 120 秒轮询自动补帧，失败保留上一帧。
-    { code: 'gb_ndx',   secid: '105.QQQ',    us: 1, mkt: 'us', priceId: 'price-ndx', changeId: 'change-ndx', sparkId: 'spark-ndx' },   // 纳斯达克100（2026-12-08 晚恢复分时：线=东财 105.QQQ，数字=指数口径）
-    // QQQ/VOO 全天候分时卡（2026-12-08 新增，同晚恢复分时）：etf24=1 = 按美股 23 小时
-    // 四段走——延长时段报价照跳（新浪延长快照自带的涨跌额/% 基线=最近一次正式收盘），
-    // 徽标显示当前所处阶段；分时线=各自 ETF 的东财分钟线。QQQ 线与纳指100 线同源同形
-    { code: 'gb_qqq',   secid: '105.QQQ',    us: 1, mkt: 'us', etf24: 1, priceId: 'price-qqq', changeId: 'change-qqq', sparkId: 'spark-qqq' },   // QQQ 纳指100ETF
-    { code: 'gb_voo',   secid: '107.VOO',    us: 1, mkt: 'us', etf24: 1, priceId: 'price-voo', changeId: 'change-voo', sparkId: 'spark-voo' },   // VOO 标普500ETF
-    { code: 'gb_inx',   secid: '100.SPX',    us: 1, mkt: 'us', livePre: 1, priceId: 'price-spx', changeId: 'change-spx', sparkId: 'spark-spx' },   // 标普500（分时=东财 100.SPX）
+    { code: 'gb_ndx', us: 1, mkt: 'us', spk: 'QQQ', priceId: 'price-ndx', changeId: 'change-ndx', sparkId: 'spark-ndx' },   // 纳斯达克100（线=CNBC QQQ 柱，数字=指数口径）
+    { code: 'gb_qqq', us: 1, mkt: 'us', etf24: 1, spk: 'QQQ', priceId: 'price-qqq', changeId: 'change-qqq', sparkId: 'spark-qqq' },   // QQQ 纳指100ETF（23 小时四段徽标，分时=自家 CNBC 柱，与纳指100 线同源同形）
+    { code: 'gb_voo', us: 1, mkt: 'us', etf24: 1, spk: 'VOO', priceId: 'price-voo', changeId: 'change-voo', sparkId: 'spark-voo' },   // VOO 标普500ETF
+    { code: 'gb_inx', us: 1, mkt: 'us', spk: 'VOO', priceId: 'price-spx', changeId: 'change-spx', sparkId: 'spark-spx' },   // 标普500（线=CNBC VOO 柱，数字=指数口径）
     // 道琼斯/DIA（2026-12-08 晚新增，美国组 3+3 满排、指数上 ETF 下的配对列）：
-    { code: 'gb_dji',   secid: '100.DJIA',   us: 1, mkt: 'us', livePre: 1, priceId: 'price-dji', changeId: 'change-dji', sparkId: 'spark-dji' },   // 道琼斯（分时=东财 100.DJIA；延长时段照标普500 只进页一帧）
-    { code: 'gb_dia',   secid: '107.DIA',    us: 1, mkt: 'us', etf24: 1, priceId: 'price-dia', changeId: 'change-dia', sparkId: 'spark-dia' },   // DIA 道指ETF（23 小时四段，与 QQQ/VOO 同玩法）
+    { code: 'gb_dji', us: 1, mkt: 'us', spk: 'DIA', priceId: 'price-dji', changeId: 'change-dji', sparkId: 'spark-dji' },   // 道琼斯（线=CNBC DIA 柱，数字=指数口径；延长时段照标普500 只进页一帧）
+    { code: 'gb_dia', us: 1, mkt: 'us', etf24: 1, spk: 'DIA', priceId: 'price-dia', changeId: 'change-dia', sparkId: 'spark-dia' },   // DIA 道指ETF（23 小时四段，与 QQQ/VOO 同玩法）
+    // A 股分时主源=腾讯分钟线（经 Worker /tminute，实测最稳），东财 trends2 经 CF 兜底；
+    // 东财通道间歇性 520：页面每 120 秒轮询自动补帧，失败保留上一帧
     { code: 'sh000001', secid: '1.000001',   us: 0, livePre: 1, tcode: 'sh000001', priceId: 'price-sh',  changeId: 'change-sh',  sparkId: 'spark-sh' },    // 上证指数
     { code: 'sz399006', secid: '0.399006',   us: 0, livePre: 1, tcode: 'sz399006', priceId: 'price-cyb', changeId: 'change-cyb', sparkId: 'spark-cyb' },    // 创业板指
     // 恒生科技：港股指数走腾讯分钟线（午休行自动省略，与 A 股同构）；东财兜底必须用
@@ -1043,7 +1052,8 @@ document.querySelectorAll('.chart-block').forEach(block => {
   // 新浪A股字段：0名称 1今开 2昨收 3最新价 … 30日期 31时间(北京)
   // 新浪港股指数字段：0代码 1名称 2今开 3昨收 4高 5低 6最新 7涨跌额 8涨跌幅% … 18日期 19时间
   // mkt：开市判定与分时槽位按市场走（us=美股 hk=港股 au=金交所 其余=A股）
-  // secid = 东财代码（Worker /trends 路由用，取当日分时）；us=1 表示按美股时段刷新
+  // secid = 东财代码（Worker /trends 路由用，取当日分时；美股卡 2026-12-08 起分时
+  // 改走 CNBC、secid 字段同步撤下）；us=1 表示按美股时段刷新
   // tcode = 腾讯分钟线代码（Worker /tminute 路由用，A 股/港股主源）
 
   const style = document.createElement('style');
@@ -1338,7 +1348,9 @@ document.querySelectorAll('.chart-block').forEach(block => {
     // -100.00%），不设防会盖掉上一交易日的正确收盘值，价格栏直接显示 -100%。
     // 拒收时顺手按开/收市分流：收市未落位改写「未开盘」（setIdle），开市留给「获取中」
     if (!isFinite(price) || !isFinite(pct) || !isFinite(chg) || price <= 0) { setIdle(m); return; }
-    // 分时昨收基准：指数口径卡片用实时报价自带的昨收覆盖烤库值（服务器端链路即可出图）
+    // 分时昨收基准：指数口径卡片用实时报价自带的昨收覆盖烤库值（服务器端链路即可出图）。
+    // 美股卡不用实时报价喂基准：卡线已是 ETF 口径（spk 代理），实时快照掺不进可靠
+    // 的同量纲昨收，基准一律以烤库同源 pre 为准（scrape.py 与分时柱同一拍取样）
     const livePrev = (m.code.indexOf('gb_') === 0) ? price - chg
       : (m.code.indexOf('gds_') === 0) ? parseFloat(f[7])
       : (m.code.indexOf('rt_hk') === 0) ? parseFloat(f[3])
@@ -1413,10 +1425,58 @@ document.querySelectorAll('.chart-block').forEach(block => {
   pull(1);                   // 进页面先拉一次：休市也能把最新收盘价点亮到卡片（延长时段老指数卡仅此一次更新）
   window.__rtPull = pull;    // 调试钩子：控制台输入 __rtPull() 可手动触发
 
-  // 分时取数降级链：腾讯分钟线（/tminute，A 股/港股主源、实测最稳）→ 东财经 CF（/trends）
-  // → 访客浏览器直连东财（最终兜底）。东财会成波地封 Cloudflare 机房 IP（整条 /trends 一齐
-  // 520，一波可持续几分钟到更久）；封锁波高峰时它连浏览器直连也会按指纹掐断（2026-11-25
-  // 实测：同几分钟内 urllib 能通、页面 fetch 被拒），这类时段只能靠 120 秒轮询等到波谷。
+  // 美股分时取数（fetchUsChart，2026-12-08 换源）：分钟柱来自 CNBC（见 MAP 头注），
+  // 返回形状与 fetchTrends 对齐（.then(parsed => parsed.pts)），day/tail/pre 字段美股
+  // 链用不上、不给。双腿：Worker /apchart 透传（边缘 60 秒缓存）优先，浏览器直连
+  // CNBC 兜底（同一家接口，CORS 全放行）。
+  const CNBC_TS = 'https://ts-api.cnbc.com/harmony/app/charts/unix/';
+  const CNBC_NY = (function () {
+    try { return new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York',
+      hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }); } catch (e) { return null; }
+  })();
+  // 柱时间戳 → 纽约钟分钟（个别引擎把午夜记成 24 点，%24 归一到 0-1439）
+  const cnbcNyMin = ts => {
+    if (!CNBC_NY || !ts) return NaN;
+    const p = CNBC_NY.format(ts).split(':');
+    return ((+p[0]) % 24) * 60 + (+p[1]);
+  };
+  function fetchUsChart(m) {
+    const t1 = Math.floor(Date.now() / 1000), t0 = t1 - 20 * 3600;
+    const urls = [RT_PROXY + 'apchart?symbol=' + encodeURIComponent(m.spk),
+      CNBC_TS + t0 + '/' + t1 + '.json?symbol=' + encodeURIComponent(m.spk)];
+    return urls.reduce((chain, u) => chain.catch(() =>
+      fetch(u, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); })
+        .then(j => {
+          const ab = ((j || {}).barData || {}).priceBars || [];
+          const pts = [];
+          let lastMs = 0;
+          ab.forEach(b => {
+            const c = Number(b.close), mm = cnbcNyMin(b.tradeTimeinMills);
+            // 只留纽约常规时段 09:30~16:00：CNBC 柱带盘前盘后/夜盘（ETF 全天候），
+            // 不裁会把线画宽、把 391 分钟槽的卡面刻度挤歪；美股前后两个常规日相隔
+            // 18 小时 > CNBC 的 15 小时留窗，窗内至多一个常规日，换日不用另做体检
+            if (!isFinite(c) || c <= 0 || !isFinite(mm) || mm < 570 || mm > 960) return;
+            pts.push(c); lastMs = b.tradeTimeinMills;
+          });
+          if (pts.length < 2) throw 0;
+          // 收市残线拦截：CNBC 只留最近 15 小时（MAP 头注），窗一过昨线就切掉开盘段
+          // ——不足 300 行（全天 391）的截断线不算命中，落到烤库兜底（drawBakedMinute）
+          if (!mktOpen(m) && pts.length < 300) throw 0;
+          // 线尾体检（与东财链 tailFresh 同一思路）：末根柱的纽约钟落后「应到进度」
+          // 10 分钟以上=边缘缓存端着的冻线，本级不算命中、落到下一腿
+          const nd = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
+          const expect = mktOpen(m) ? nd.getHours() * 60 + nd.getMinutes() : 960;
+          if (cnbcNyMin(lastMs) < expect - 10) throw 0;
+          return { pts: pts };
+        })
+    ), Promise.reject());
+  }
+  // 分时取数降级链（A 股/港股专用；美股六卡 2026-12-08 起改走 fetchUsChart，不经东财）：
+  // 腾讯分钟线（/tminute，A 股/港股主源、实测最稳）→ 东财经 CF（/trends）→ 访客浏览器
+  // 直连东财（最终兜底）。东财会成波地封 Cloudflare 机房 IP（整条 /trends 一齐
+  // 502/520，一波可持续几分钟到更久）；封锁波高峰时它连浏览器直连也会按指纹掐断
+  //（2026-11-25 实测：同几分钟内 urllib 能通、页面 fetch 被拒），这类时段只能靠
+  // 120 秒轮询等到波谷。
   function fetchTrends(m) {
     const urls = [];
     if (m.tcode) urls.push(RT_PROXY + 'tminute?code=' + m.tcode);
@@ -1598,7 +1658,14 @@ document.querySelectorAll('.chart-block').forEach(block => {
   // 点亮（paintTqFromBaked 自带 150 秒快照防抢跑与开市闸）
   function drawBakedMinute(m) {
     const pts = (window.__BAKED_MIN || {})[m.sparkId];
-    const ref = (window.__SPARK_PRE || {})[m.sparkId];
+    let ref = (window.__SPARK_PRE || {})[m.sparkId];
+    // 量纲体检（与 minutePull 同一把尺）：基准必须落在曲线自身的合理邻域内——
+    // 烤库换源过渡期（如旧日线还是指数量纲、新基准已是 ETF 口径）不体检会把
+    // y 轴撑爆、整条曲线压成一条直线；弃用基准照常画线，无虚线
+    if (isFinite(ref) && pts && pts.length >= 2) {
+      const lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts);
+      if (ref < lo * 0.85 || ref > hi * 1.15) ref = null;
+    }
     if (!pts || pts.length < 2) { sparkHint(m.sparkId, true); return; }
     drawSpark(m.sparkId, pts, ref, mktSlots(m));
     sparkHint(m.sparkId, false);
@@ -1615,9 +1682,8 @@ document.querySelectorAll('.chart-block').forEach(block => {
     paintTqFromBaked(m);
     // 开市逐分钟补帧；非开市仅进页面时补拉一次（此后保持画面，120 秒轮询不再打扰）
     if (!open) { if (!once || m._closed) return; m._closed = 1; }
-    fetchTrends(m)
-      .then(j => {
-        const parsed = parseTrends(j, m);   // { pts: 点位序列, day: 行自带交易日（可空） }
+    (m.us ? fetchUsChart(m) : fetchTrends(m).then(j => parseTrends(j, m)))
+      .then(parsed => {
         let pts = parsed.pts;               // let：ETF 收市后要裁掉盘后行（见下方裁槽）
         const act = todayLineActive(m.mkt);     // 今天这条线已在生成（开市/午休/日盘收后…）
         const avail = sessionElapsedMin(m); // 全天口径：午休、盘后间歇也给出「今日应有点数」
