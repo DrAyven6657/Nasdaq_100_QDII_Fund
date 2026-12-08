@@ -304,6 +304,43 @@ def fetch_index_quotes():
     return result
 
 
+# ---------------------------------------------------------------- 美股 ETF 价格卡（QQQ/VOO，2026-12-08）
+# 两张「全天候报价卡」只显示价格/涨跌与阶段徽标、无分时图（纳指100/标普500 两张指数卡
+# 2026-12-08 起也一并撤线，避免同标的重复两条线）。烤库行情走新浪 gb_ 快照——与页面
+# 5 秒通道同源同字段；延长时段（盘前/盘后/夜盘）新浪的涨跌额/涨跌幅自带基线=最近一次
+# 正式收盘（16:00 拍卖价，快照里另带收盘价与收盘时间戳字段），与页面价格卡
+# 「延长时段与盘中收盘价比」的口径天然一致，烤库值直接可用。
+US_ETF_QUOTES = {"QQQ": "gb_qqq", "VOO": "gb_voo"}
+
+
+def fetch_us_etf_quotes():
+    """QQQ/VOO 价格卡的烤库兜底行情（新浪 gb_ 批量快照）。
+
+    返回 {"QQQ": {"name","price","change","pct"}, ...}；取不到的键不进结果
+    （main() 里由旧 data.json 逐键兜底）。字段位次：0名称 1最新价 2涨跌幅% 4涨跌额。
+    """
+    result = {}
+    try:
+        codes = ",".join(US_ETF_QUOTES.values())
+        raw = fetch(f"https://hq.sinajs.cn/list={codes}",
+                    referer="https://finance.sina.com.cn/", raw=True)
+        text = raw.decode("gbk", errors="replace")
+    except Exception as e:  # noqa
+        print(f"  [警告] 美股ETF行情获取失败: {e}")
+        return result
+    for m in re.finditer(r'hq_str_(gb_\w+)="([^"]*)"', text):
+        name = next((k for k, v in US_ETF_QUOTES.items() if v == m.group(1)), None)
+        f = m.group(2).split(",")
+        if name is None or len(f) < 5 or not f[1]:
+            continue
+        try:
+            result[name] = {"name": f[0], "price": float(f[1]), "pct": float(f[2]),
+                            "change": float(f[4])}
+        except ValueError:
+            continue
+    return result
+
+
 # ---------------------------------------------------------------- 指数当日分时（卡片迷你走势线）
 # 统一走 Worker 的 /trends 路由（worker 端代取东财 trends2）：本机不直连东财，
 # 且 A股/美股 同一接口同一格式（腾讯对美股指数无分钟线，新浪无分时服务）。
@@ -533,6 +570,9 @@ def main():
 
     # 指数实时点位与今日涨跌（纳指100 / 标普500）
     index_quotes = fetch_index_quotes()
+    # QQQ/VOO 价格卡（2026-12-08）：新浪 gb_ 快照并入同一 dict；失败的键不覆盖，
+    # 由随后的旧 data.json 逐键兜底；死键清理是点名制，QQQ/VOO 不受影响
+    index_quotes.update(fetch_us_etf_quotes())
     # 兜底：哪个指数行情没抓到就逐个沿用它上一次的数据（按指数补，不再全军覆没才兜），
     # 避免单只指数卡片空白
     if os.path.exists(OUT_FILE):
@@ -573,6 +613,14 @@ def main():
         "index_quotes": index_quotes,
         "index_minutes": index_minutes,
     }
+    # 阶段1 AI 摘要：先取出"上一次"的 data.json 作对比基线（下面马上就被本次数据覆盖）
+    old_snapshot = {}
+    if os.path.exists(OUT_FILE):
+        try:
+            old_snapshot = json.load(open(OUT_FILE, encoding="utf-8"))
+        except Exception:
+            old_snapshot = {}   # 旧文件损坏按无历史处理：只影响摘要，不影响数据
+
     payload = json.dumps(out, ensure_ascii=False, indent=2)
     with open(OUT_FILE, "w", encoding="utf-8") as f:
         f.write(payload)
@@ -583,6 +631,14 @@ def main():
 
     # 指数日K（供 K线图加载）
     write_kline_data()
+
+    # 每日 AI 摘要（阶段1）：diff 交给 LLM；任何失败只降级、沿用旧摘要，绝不阻断抓数
+    #（generate_summary.main 内部已吞异常，这里再兜一层双保险）
+    try:
+        import generate_summary
+        generate_summary.main(old_snapshot, out)
+    except Exception as e:  # noqa
+        print(f"  [AI摘要] 未执行：{e}")
 
     # 简要汇总
     ok = sum(1 for x in funds if x["nav"])
