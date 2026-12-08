@@ -304,17 +304,18 @@ def fetch_index_quotes():
     return result
 
 
-# ---------------------------------------------------------------- 美股 ETF 价格卡（QQQ/VOO，2026-12-08）
-# 两张「全天候报价卡」只显示价格/涨跌与阶段徽标、无分时图（纳指100/标普500 两张指数卡
-# 2026-12-08 起也一并撤线，避免同标的重复两条线）。烤库行情走新浪 gb_ 快照——与页面
-# 5 秒通道同源同字段；延长时段（盘前/盘后/夜盘）新浪的涨跌额/涨跌幅自带基线=最近一次
-# 正式收盘（16:00 拍卖价，快照里另带收盘价与收盘时间戳字段），与页面价格卡
-# 「延长时段与盘中收盘价比」的口径天然一致，烤库值直接可用。
-US_ETF_QUOTES = {"QQQ": "gb_qqq", "VOO": "gb_voo"}
+# ---------------------------------------------------------------- 美股烤库行情（QQQ/VOO/DIA/道琼斯，2026-12-08）
+# 四组键的烤库兜底行情走新浪 gb_ 批量快照——与页面 5 秒通道同源同字段。
+# QQQ/VOO/DIA 供自家 ETF 卡的「昨日收盘」数字点亮；道琼斯键供指数卡数字
+#（price/change 与曲线无关、只进 __BAKED_QUOTE，画线与基准全用 DIA 口径的
+# index_minutes，量纲两不相干）。延长时段（盘前/盘后/夜盘）新浪的涨跌额/涨跌幅
+# 自带基线=最近一次正式收盘（16:00 拍卖价，快照里另带收盘价与收盘时间戳字段），
+# 与页面价格卡「延长时段与盘中收盘价比」的口径天然一致，烤库值直接可用。
+US_ETF_QUOTES = {"QQQ": "gb_qqq", "VOO": "gb_voo", "DIA": "gb_dia", "道琼斯": "gb_dji"}
 
 
 def fetch_us_etf_quotes():
-    """QQQ/VOO 价格卡的烤库兜底行情（新浪 gb_ 批量快照）。
+    """美股四组键的烤库兜底行情（新浪 gb_ 批量快照）：QQQ/VOO/DIA/道琼斯。
 
     返回 {"QQQ": {"name","price","change","pct"}, ...}；取不到的键不进结果
     （main() 里由旧 data.json 逐键兜底）。字段位次：0名称 1最新价 2涨跌幅% 4涨跌额。
@@ -342,28 +343,55 @@ def fetch_us_etf_quotes():
 
 
 # ---------------------------------------------------------------- 指数当日分时（卡片迷你走势线）
-# 统一走 Worker 的 /trends 路由（worker 端代取东财 trends2）：本机不直连东财，
-# 且 A股/美股 同一接口同一格式（腾讯对美股指数无分钟线，新浪无分时服务）。
-# 纳指100 用东财 105.QQQ（Invesco 纳指100 旗舰 ETF）的日内走势：真实纳指100 指数
-# 的分钟级免费源不存在（新浪无美股分时、腾讯美股只回单点、东财 100.NDX100 死）。
+# A 股/港股统一走 Worker 的 /trends 路由（worker 端代取东财 trends2）：本机不直连东财。
+# 美股六卡（2026-12-08 起弃用东财分时——它对 CF 机房成波封禁、连浏览器直连也按指纹掐）
+# 改从 CNBC ts-api 拉分钟柱；指数卡的线=对应 ETF 柱（QQQ/VOO/DIA：真实指数的分钟级
+# 免费源不存在；ETF 与指数当日走势高度一致，与页面口径相同）。
 # 昨收字段（pre）必须与曲线同量纲：
-#   纳指100 -> QQQ 自己的昨日收盘（新浪美股日K中「日期早于分时首日」的最后一根收盘；
-#              实测与东财分时收盘 651.03 双源互证），绝不能用指数口径的 26700，否则
-#              页面 y 轴被撑爆、曲线会画成一条直线；
-#   标普500/上证 -> 实时指数快照 price - change（与分时同一次快照，同源同量纲）。
-def _qqq_prev_close(minute_date):
-    """取 QQQ 的昨日收盘（纳指100 分时线的着色/虚线基准）。"""
-    try:
-        import kline_data
-        rows = json.loads(fetch(f"{kline_data.WORKER}?vendor=sinaus&symbol=qqq&n=8", raw=True))
-        best = None
-        for row in rows:
-            if isinstance(row, dict) and row.get("d", "") < minute_date and row.get("c"):
-                best = float(row["c"])
-        return best
-    except Exception as e:  # noqa
-        print(f"  [警告] QQQ 昨收获取失败: {e}")
-        return None
+#   美股全族 -> 被代理 ETF 自己的昨日收盘（sina gb_ 快照 price−change，与烤库行情
+#              同源同拍），绝不能用指数口径的 26454 级数字，否则页面 y 轴被撑爆、
+#              曲线会画成一条直线；
+#   上证/恒科/南红 -> 实时快照 price - change（与分时同一次快照，同源同量纲）。
+
+
+def _ny_utc_offset(dt=None):
+    """纽约当前 UTC 偏移（含夏时制）：不依赖 tzdata、跨平台一致——按美国 2007+ 规则
+    现算（3 月第 2 个周日 02:00 起夏令 -4，11 月第 1 个周日 02:00 退回冬令 -5）。
+    日期级近似即可：分时整窗在同一个偏移日内，切换时刻 ±1 小时不影响柱筛选。"""
+    d = (dt or datetime.datetime.now(datetime.timezone.utc)).date()
+    def _nth_sunday(y, mth, n):
+        w = datetime.date(y, mth, 1).weekday()          # Mon=0 … Sun=6
+        return datetime.date(y, mth, 1 + (6 - w) % 7 + (n - 1) * 7)
+    dst_on = _nth_sunday(d.year, 3, 2) <= d < _nth_sunday(d.year, 11, 1)
+    return -4 if dst_on else -5
+
+
+def _cnbc_minutes(symbol):
+    """CNBC ts-api 分钟柱（20 小时窗）→ 常规时段（美东 09:30~16:00）收盘价序列。
+
+    CNBC 柱自带盘前盘后/夜盘（ETF 全天候），只留常规时段才能对齐页面的 391 分钟槽；
+    美股前后两个常规日相隔 18 小时 > CNBC 的 15 小时留窗，窗内至多一个常规日，
+    无需再按天分拣。今日常规日短线（开市初段/半天假市)不足两行返回 None。"""
+    t1 = int(time.time())
+    t0 = t1 - 20 * 3600
+    import urllib.parse
+    url = (f"https://ts-api.cnbc.com/harmony/app/charts/unix/{t0}/{t1}.json"
+           f"?symbol={urllib.parse.quote(symbol)}")
+    j = json.loads(fetch(url, referer="https://www.cnbc.com/"))
+    bars = ((j.get("barData") or {}).get("priceBars")) or []
+    off = _ny_utc_offset()
+    pts = []
+    for b in bars:
+        try:
+            v = float(b.get("close"))
+            d = datetime.datetime.fromtimestamp(int(b["tradeTimeinMills"]) / 1000,
+                                                datetime.timezone.utc) + datetime.timedelta(hours=off)
+            t = d.hour * 60 + d.minute
+        except (KeyError, TypeError, ValueError):
+            continue
+        if 570 <= t <= 960:
+            pts.append(v)
+    return pts if len(pts) >= 2 else None
 
 
 def _tencent_minutes(code):
@@ -389,33 +417,59 @@ def _tencent_minutes(code):
 
 
 def fetch_index_minutes(index_quotes=None):
-    """抓取六项行情卡的当日分时，供卡片迷你走势线（离线/file:// 时的静态底图）。
+    """抓取行情卡的当日分时，供卡片迷你走势线（离线/file:// 时的静态底图）。
 
     返回 {名称: {"pre": 昨收（与曲线同量纲）, "pts": [当日分钟价格, …]}}，
     获取失败的项不进结果。序列不足「全天下限」（MIN_PTS）的同样视为失败——
     绝不把上游截断的半截线写进 data.js（烤库在收盘后运行，理应拿到全天序列）。
-    源优先级（有腾讯/新浪先用腾讯/新浪，东财最后）：
+    源分工（2026-12-08 定稿）：
+    美股六卡（纳指100/QQQ/标普500/VOO/道琼斯/DIA）全走 CNBC 分钟柱（东财弃用）；
+      烤库班次在美东收盘后 15 小时窗内必能拿到 391 根全天柱——CNBC 只回「最近
+      15 小时」，超窗后的截断线（缺开盘段）由 MIN_PTS 拦下，沿用上一次烤库值；
+      指数卡线=对应 ETF 柱，昨收基准同样取 ETF 口径（sina gb_ 行的 price−change，
+      与烤库行情同源），绝不能拿指数口径的 26454 级数字怼 QQQ 级曲线；
     A 股/港股（上证/创业板/恒生科技）先走腾讯 minute/query 直连（实测最稳，
-    港股午休行自动省略），失败再退东财 trends2 经 CF（间歇 520，6 次 × 2 秒重试）；
-    美股（纳指100/标普500）两家免费源都没有分时接口（新浪国际无分钟序列、
-    腾讯美股只回单点），东财是唯一来源，直接经 CF；
+      港股午休行自动省略），失败再退东财 trends2 经 CF（间歇 520，6 次 × 2 秒重试）；
     南方红利低波50 用沪市 ETF 515450 的分时（腾讯 sh515450 直连 +
     东财 1.515450 经 CF 兜底，A 股口径）；红利低波（中证 H30269）分时
     2026-12-03 随卡片改换移除。
     """
     import kline_data
-    secids = {"纳指100": "105.QQQ", "标普500": "100.SPX", "上证指数": "1.000001",
+    # 美股六卡：画线符号与昨收基准来源（基准=对应 ETF 的 sina 快照 price−change）
+    us_symbols = {"纳指100": "QQQ", "QQQ": "QQQ", "标普500": "VOO", "VOO": "VOO",
+                  "道琼斯": "DIA", "DIA": "DIA"}
+    us_pre_from = {"纳指100": "QQQ", "QQQ": "QQQ", "标普500": "VOO", "VOO": "VOO",
+                   "道琼斯": "DIA", "DIA": "DIA"}
+    secids = {"上证指数": "1.000001",
               "创业板指": "0.399006", "恒生科技": "124.HSTECH", "南方红利低波50": "1.515450"}
     tz_codes = {"上证指数": "sh000001", "创业板指": "sz399006", "恒生科技": "hkHSTECH",
                 "南方红利低波50": "sh515450"}
     # 各市场分时的「全天下限」点数（低于它视为抓取失败，沿用上次烤库值）：美股 391、
     # A 股/沪市 ETF 241（含竞价行）、港股 331。上游偶发吐出截断的半截序列
-    #（东财美股归档 2026-11-25 起长期只剩 211/391 根，更早还见过 45、200 根），
-    # 半截线入库会把卡片画成「显示一半」。
-    MIN_PTS = {"纳指100": 375, "标普500": 375, "上证指数": 230, "创业板指": 230,
-               "恒生科技": 315, "南方红利低波50": 230}
+    #（东财美股归档曾长期只剩 211/391 根，更早还见过 45、200 根；CNBC 超 15 小时
+    # 留窗后的截断线约 200 出头——正是半截线），半截线入库会把卡片画成「显示一半」。
+    MIN_PTS = {"纳指100": 375, "QQQ": 375, "标普500": 375, "VOO": 375,
+               "道琼斯": 375, "DIA": 375,
+               "上证指数": 230, "创业板指": 230, "恒生科技": 315, "南方红利低波50": 230}
     index_quotes = index_quotes or {}
     result = {}
+    # ── 美股六卡：CNBC 分钟柱（东财分时 2026-12-08 弃用）─────────────────
+    for name, symbol in us_symbols.items():
+        got = _cnbc_minutes(symbol)
+        if got and len(got) >= MIN_PTS.get(name, 5):
+            pq = index_quotes.get(us_pre_from[name]) or {}
+            pre = None
+            if pq.get("price") is not None and pq.get("change") is not None:
+                pre = round(pq["price"] - pq["change"], 2)
+            result[name] = {"pre": pre, "pts": got}
+            print(f"  {name} 分时(CNBC {symbol}): "
+                  f"{len(got)} 个分钟点，昨收 {pre}")
+        else:
+            print(f"  [警告] {name} 分时获取失败: CNBC 上游仅 "
+                  f"{len(got) if got else 0} 根（全天应 ≥ {MIN_PTS.get(name, 5)}，"
+                  f"超 15 小时留窗或源闪断，沿用上次烤库值）")
+        time.sleep(0.3)
+    # ── A 股/港股：腾讯分时直连 → 东财 trends2 经 CF 兜底 ────────────────
     for name, secid in secids.items():
         got = None
         # ① A 股/港股：腾讯分时直连
@@ -423,10 +477,10 @@ def fetch_index_minutes(index_quotes=None):
             pts = _tencent_minutes(tz_codes[name])
             if pts and len(pts) >= MIN_PTS.get(name, 5):
                 got = (pts, None, "腾讯", 0)
-        # ② 东财 trends2 经 CF（兜底；美股指数唯一来源）
+        # ② 东财 trends2 经 CF（兜底）
         if not got:
             last_err = None
-            for _ in range(6):  # 上游闪断 520 重试，2 秒间隔（QQQ 通道成功率最低，放宽重试）
+            for _ in range(6):  # 上游闪断 520 重试，2 秒间隔
                 try:
                     data = json.loads(fetch(f"{kline_data.WORKER_HOST}/trends?secid={secid}", raw=True))
                     d = data.get("data") or {}
@@ -451,14 +505,11 @@ def fetch_index_minutes(index_quotes=None):
             # 腾讯实测 267 行），裁齐 A 股全天 241 行槽位，免得尾段挤在一个点上
             if name == "南方红利低波50" and len(pts) > 241:
                 pts = pts[:241]
-            if name == "纳指100":
-                pre = _qqq_prev_close(minute_date)
+            q = index_quotes.get(name) or {}
+            if q.get("price") is not None and q.get("change") is not None:
+                pre = q["price"] - q["change"]
             else:
-                q = index_quotes.get(name) or {}
-                if q.get("price") is not None and q.get("change") is not None:
-                    pre = q["price"] - q["change"]
-                else:
-                    pre = east_pre or None   # 东财响应自带的 preClose（与点序列同源同量纲）
+                pre = east_pre or None   # 东财响应自带的 preClose（与点序列同源同量纲）
             result[name] = {"pre": pre, "pts": pts}
             print(f"  {name} 分时({label}): "
                   f"{len(pts)} 个分钟点，昨收 {pre}")
@@ -570,8 +621,9 @@ def main():
 
     # 指数实时点位与今日涨跌（纳指100 / 标普500）
     index_quotes = fetch_index_quotes()
-    # QQQ/VOO 价格卡（2026-12-08）：新浪 gb_ 快照并入同一 dict；失败的键不覆盖，
-    # 由随后的旧 data.json 逐键兜底；死键清理是点名制，QQQ/VOO 不受影响
+    # 美股烤库兜底行情（QQQ/VOO/DIA/道琼斯，2026-12-08 前两组已存在）：新浪 gb_ 快照
+    # 并入同一 dict；失败的键不覆盖，由随后的旧 data.json 逐键兜底；死键清理是
+    # 点名制，美股组不受影响
     index_quotes.update(fetch_us_etf_quotes())
     # 兜底：哪个指数行情没抓到就逐个沿用它上一次的数据（按指数补，不再全军覆没才兜），
     # 避免单只指数卡片空白
