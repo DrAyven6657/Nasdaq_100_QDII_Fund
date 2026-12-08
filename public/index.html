@@ -100,12 +100,19 @@
   .muted { color: var(--muted); }
   .sort-ind { color: var(--accent-soft); font-size: 11px; }
   footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 20px; }
-  /* 指数行情卡片：四列网格。2026-12-08 美股四卡撤分时后改紧凑横排——
-     无图卡各占一列（一行四张），带分时图的卡（chart-card）跨两列保持原宽 */
+  /* 行情三个组：三组同走统一图卡带（三列一行三张、图 165×55 对 120×40 视箱等比
+     拉伸；美国六卡 3+3 满排——指数在上一行、对应 ETF 在下一行）；组头横贯整行
+     分块（2026-12-08 晚定稿：保留地区组头——美国蓝 / 中国红 / 亚太紫），残行
+     留白、不跨列凑数 */
   .quotes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 14px 0; }
-  .quote-card.chart-card { grid-column: span 2; }
+  .quotes-band { grid-template-columns: repeat(3, 1fr); }
+  /* 三列窄卡的分时区：165×55 等比（165/120=55/40=1.375），时轴压 8.5px */
+  .quotes-band .quote-chart { width: 165px; }
+  .quotes-band .spark { height: 55px; }
+  .quotes-band .spark-hint { height: 55px; }
+  .quotes-band .spark-axis { font-size: 8.5px; }
   .quote-name { flex-wrap: wrap; }   /* 窄卡里角标挤不下时换行，不出界 */
-  /* 分组标签：横跨整行的地区大标（美国 / 中国 / 亚太），组名随地区着色 */
+  /* 分组标签：横贯整行的地区大标（美国 / 中国 / 亚太），组名随地区着色 */
   .zone-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px;
     font-size: 16px; font-weight: 800; letter-spacing: 4px; margin-top: 6px; }
   .zone-head i { width: 5px; height: 17px; border-radius: 3px; flex: none; }
@@ -116,9 +123,14 @@
   .zone-head.zone-cn { color: #dc2626; }
   .zone-head.zone-cn i { background: #dc2626; }
   .zone-head.zone-cn::after { background: #dc2626; }
+  .zone-head.zone-ap { color: #7c3aed; }
+  .zone-head.zone-ap i { background: #7c3aed; }
+  .zone-head.zone-ap::after { background: #7c3aed; }
+  /* 卡高全站固定 96px：三段结构（名称+徽标 / 大价格 / 涨跌+地区钟）在任何组、
+     任何内容下同高同位，跨组不再参差 */
   .quote-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;
-    display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .quote-main { min-width: 0; }
+    height: 96px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .quote-main { min-width: 0; flex: 1; }   /* 文字区恒定撑满图左空间：徽标/钟的停靠线全站同一条 */
   .spark { width: 100%; height: 72px; flex: none; }
   .quote-chart { flex: none; width: 288px; display: flex; flex-direction: column; position: relative; }
   /* 「分时源受阻」提示：实时分时链三级全部退回时（东财封波、边缘冻结被线尾体检拒收）
@@ -138,13 +150,29 @@
 .quote-dot.dv { background: var(--idxdv); }
   .quote-dot.qqq { background: #7c3aed; }
   .quote-dot.voo { background: #0891b2; }
+  /* 道琼斯 线/ETF 上行下行配对同色（琥珀深），与另两列对仗 */
+  .quote-dot.dji, .quote-dot.dia { background: #b45309; }
   .quote-price { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; color: #111827; }
-  .quote-change { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 1px; }
+  .quote-change { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 1px;
+    display: flex; align-items: center; }   /* 美股卡的美东钟挂涨跌行右端（margin-left:auto） */
   .quote-change.up { color: var(--up); }
   .quote-change.down { color: var(--down); }
   .quote-change.flat { color: var(--muted); }
   /* 实时未落位时的占位（开市「获取中」/ 收市改写「未开盘」）：缩成次要字号，实时首帧 paintQuote 会把类名改回 quote-price */
   .quote-price.wait { font-size: 14px; font-weight: 600; color: var(--muted); }
+  /* ── 分时图卡带（2026-12-08 晚定稿）──────────────────────
+     七张分时卡与美股价格条同走 .quotes 基座；.quotes-band 只改列数（组与组
+     间的间距由 .quotes 自带 margin 相邻塌缩成 14px，与格内 gap 12px 观感接近）。
+     日/韩/台三张卡的分时形态与沪深卡完全一致（带内 165×55 的 .spark），
+     2026-12-08 上半版的 150×48 迷你图专用样式整套退役；台湾卡的城市钟
+     2026-12-08 晚应要求撤下，首尔/东京保留 */
+  /* 城市钟（首尔/东京）：挂涨跌行右端 */
+  .rt-city { font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 4px;
+    background: rgba(100,116,139,.08); color: #64748b; border: 1px solid rgba(100,116,139,.22);
+    font-variant-numeric: tabular-nums; margin-left: auto; }
+  .quote-dot.n225 { background: #e11d48; }
+  .quote-dot.ks11 { background: #ea580c; }
+  .quote-dot.twii { background: #8b5cf6; }
   /* 指数日K线 */
   .kline-title { font-size: 15px; font-weight: 700; margin: 18px 0 10px; }
   .kline-note { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 8px; }
@@ -169,10 +197,9 @@
   .range button:hover { border-color: var(--accent); color: var(--accent); }
   .range button.active { background: var(--text); color: #fff; border-color: var(--text); font-weight: 600; }
   .chart-wrap { height: 480px; }
-  /* 中等宽度：行情卡回落两列（含图卡不再跨列，回到原版观感） */
+  /* 中等宽度：美国行与图卡带都回落两列（三列在中等宽度下太挤） */
   @media (max-width: 1080px) {
-    .quotes { grid-template-columns: repeat(2, 1fr); }
-    .quote-card.chart-card { grid-column: auto; }
+    .quotes, .quotes-band { grid-template-columns: repeat(2, 1fr); }
   }
   @media (max-width: 720px) {
     header h1 { font-size: 18px; }
@@ -233,15 +260,23 @@
     <div class="ai-caution" id="ai-summary-caution"></div>
   </div>
 
-  <div class="quotes">
+  <div class="quotes quotes-band">
     <div class="zone-head zone-us"><i></i>美国</div>
-    <!-- 纳指100/标普500 2026-12-08 起撤分时图（QQQ/VOO 同标卡片上线，免两线重复），
-         只留实时价格与涨跌。 -->
+    <!-- 美股六卡 3+3（2026-12-08 晚定稿排法）：上排三张指数卡（纳斯达克100/
+         标普500/道琼斯），下排三张对应 ETF 卡（QQQ/VOO/DIA），列内上下配对。
+         真实美股指数的分钟级免费源不存在（新浪无美股分时、腾讯美股只回单点），
+         三条指数线用东财 ETF/指数替代（105.QQQ / 100.SPX / 100.DJIA，ETF 走势
+         与指数高度一致，迷你线不展示数值）；ETF 卡线=各自东财分钟线。轴刻度由
+         公共图区脚本按纽约 DST 动态换算（data-mkt="us"）。 -->
     <div class="quote-card" data-idx="纳指100">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot ndx"></span>纳斯达克100</div>
         <div class="quote-price wait" id="price-ndx">获取中</div>
         <div class="quote-change" id="change-ndx"></div>
+      </div>
+      <div class="quote-chart">
+        <svg class="spark" id="spark-ndx" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="spark-axis" data-mkt="us"><span></span><span></span><span></span></div>
       </div>
     </div>
     <div class="quote-card" data-idx="标普500">
@@ -250,15 +285,37 @@
         <div class="quote-price wait" id="price-spx">获取中</div>
         <div class="quote-change" id="change-spx"></div>
       </div>
+      <div class="quote-chart">
+        <svg class="spark" id="spark-spx" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="spark-axis" data-mkt="us"><span></span><span></span><span></span></div>
+      </div>
     </div>
-    <!-- QQQ/VOO 全天候价格卡（2026-12-08 新增）：无分时图；美股 23 小时四段
-         （盘前/盘中/盘后/夜盘）报价全程走表，延长时段涨跌幅=与最近一次正式收盘比，
-         徽标显示当前所处阶段（盘中绿「实时」，其余黄底阶段名，周末灰「收盘」）。 -->
+    <!-- 道琼斯指数卡（2026-12-08 晚新增，与 DIA 配对）：指数口径照标普500 卡
+         （延长时段只进页一帧），分时=东财 100.DJIA -->
+    <div class="quote-card" data-idx="道琼斯">
+      <div class="quote-main">
+        <div class="quote-name"><span class="quote-dot dji"></span>道琼斯</div>
+        <div class="quote-price wait" id="price-dji">获取中</div>
+        <div class="quote-change" id="change-dji"></div>
+      </div>
+      <div class="quote-chart">
+        <svg class="spark" id="spark-dji" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="spark-axis" data-mkt="us"><span></span><span></span><span></span></div>
+      </div>
+    </div>
+    <!-- QQQ/VOO/DIA 全天候 ETF 卡（2026-12-08 新增）——美股 23 小时四段（盘前/
+         盘中/盘后/夜盘）报价全程走表，延长时段涨跌幅=与最近一次正式收盘比，
+         徽标显示当前所处阶段（盘中绿「实时」，其余黄底阶段名，周末灰「收盘」）；
+         分时线=各自 ETF 的东财分钟线（105.QQQ / 107.VOO / 107.DIA）。 -->
     <div class="quote-card" data-idx="QQQ">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot qqq"></span>QQQ 纳指100ETF</div>
         <div class="quote-price wait" id="price-qqq">获取中</div>
         <div class="quote-change" id="change-qqq"></div>
+      </div>
+      <div class="quote-chart">
+        <svg class="spark" id="spark-qqq" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="spark-axis" data-mkt="us"><span></span><span></span><span></span></div>
       </div>
     </div>
     <div class="quote-card" data-idx="VOO">
@@ -267,9 +324,34 @@
         <div class="quote-price wait" id="price-voo">获取中</div>
         <div class="quote-change" id="change-voo"></div>
       </div>
+      <div class="quote-chart">
+        <svg class="spark" id="spark-voo" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="spark-axis" data-mkt="us"><span></span><span></span><span></span></div>
+      </div>
     </div>
+    <div class="quote-card" data-idx="DIA">
+      <div class="quote-main">
+        <div class="quote-name"><span class="quote-dot dia"></span>DIA 道指ETF</div>
+        <div class="quote-price wait" id="price-dia">获取中</div>
+        <div class="quote-change" id="change-dia"></div>
+      </div>
+      <div class="quote-chart">
+        <svg class="spark" id="spark-dia" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="spark-axis" data-mkt="us"><span></span><span></span><span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 指数分时卡带（2026-12-08 晚定稿）：三列一行三张、图 165×55，分两段地区组——
+       中国（上证/创业板/恒生科技/南方红利低波50 + 台湾加权，末行第三格留白）
+       与亚太（韩国综合/日经225）。
+       数据源分两路：中国五卡=上方实时插件（新浪/腾讯/东财通道）；韩国综合/
+       日经225/台湾加权=文件末尾 CNBC 亚太脚本（Worker /apquote、/apchart 边缘
+       5/60 秒小缓存，失手回落 CNBC 浏览器直连双保险）。收盘/周末自动回落显示
+       最近交易日全天线；节假日不判断（停市不跳而已）。 -->
+  <div class="quotes quotes-band">
     <div class="zone-head zone-cn"><i></i>中国</div>
-    <div class="quote-card chart-card" data-idx="上证指数">
+    <div class="quote-card" data-idx="上证指数">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot sse"></span>上证指数</div>
         <div class="quote-price wait" id="price-sh">获取中</div>
@@ -280,7 +362,7 @@
         <div class="spark-axis" data-mkt="cn"><span>09:30</span><span>11:30/13:00</span><span>15:00</span></div>
       </div>
     </div>
-    <div class="quote-card chart-card" data-idx="创业板指">
+    <div class="quote-card" data-idx="创业板指">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot cyb"></span>创业板指</div>
         <div class="quote-price wait" id="price-cyb">获取中</div>
@@ -291,7 +373,7 @@
         <div class="spark-axis" data-mkt="cn"><span>09:30</span><span>11:30/13:00</span><span>15:00</span></div>
       </div>
     </div>
-    <div class="quote-card chart-card" data-idx="恒生科技">
+    <div class="quote-card" data-idx="恒生科技">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot hst"></span>恒生科技</div>
         <div class="quote-price wait" id="price-hs">获取中</div>
@@ -302,7 +384,7 @@
         <div class="spark-axis" data-mkt="hk"><span>09:30</span><span>12:00/13:00</span><span>16:00</span></div>
       </div>
     </div>
-    <div class="quote-card chart-card" data-idx="南方红利低波50">
+    <div class="quote-card" data-idx="南方红利低波50">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot dv"></span>南方红利低波50</div>
         <div class="quote-price wait" id="price-dv">获取中</div>
@@ -311,6 +393,47 @@
       <div class="quote-chart">
         <svg class="spark" id="spark-dv" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
         <div class="spark-axis" data-mkt="cn"><span>09:30</span><span>11:30/13:00</span><span>15:00</span></div>
+      </div>
+    </div>
+    <!-- 台湾加权（2026-12-08 晚定稿：按地区归入中国组末位）：数据走文件末尾
+         的 CNBC 亚太脚本，与组内沪深卡的新浪/腾讯/东财通道互不连坐 -->
+    <div class="quote-card card-spark" data-code=".TWII" data-tz="Asia/Taipei" data-city="台北">
+      <div class="quote-main">
+        <div class="quote-name"><span class="quote-dot twii"></span>台湾加权<span class="rt-badge closed"></span></div>
+        <div class="quote-price wait" id="price-twii">获取中</div>
+        <div class="quote-change" id="change-twii"></div>
+      </div>
+      <div class="quote-chart">
+        <div class="spark-hint">等待行情</div>
+        <svg class="spark" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="spark-axis"></div>
+      </div>
+    </div>
+    <div class="zone-head zone-ap"><i></i>亚太</div>
+    <!-- 韩国综合/日经225（2026-12-08 起并用与沪深港一致的图卡形态）：数据走
+         文件末尾的 CNBC 亚太脚本 -->
+    <div class="quote-card card-spark" data-code=".KS11" data-tz="Asia/Seoul" data-city="首尔">
+      <div class="quote-main">
+        <div class="quote-name"><span class="quote-dot ks11"></span>韩国综合<span class="rt-badge closed"></span></div>
+        <div class="quote-price wait" id="price-ks11">获取中</div>
+        <div class="quote-change" id="change-ks11"><span class="rt-city">首尔 --:--</span></div>
+      </div>
+      <div class="quote-chart">
+        <div class="spark-hint">等待行情</div>
+        <svg class="spark" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="spark-axis"></div>
+      </div>
+    </div>
+    <div class="quote-card card-spark" data-code=".N225" data-tz="Asia/Tokyo" data-city="东京">
+      <div class="quote-main">
+        <div class="quote-name"><span class="quote-dot n225"></span>日经225<span class="rt-badge closed"></span></div>
+        <div class="quote-price wait" id="price-n225">获取中</div>
+        <div class="quote-change" id="change-n225"><span class="rt-city">东京 --:--</span></div>
+      </div>
+      <div class="quote-chart">
+        <div class="spark-hint">等待行情</div>
+        <svg class="spark" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="spark-axis"></div>
       </div>
     </div>
   </div>
@@ -808,6 +931,7 @@ function applyData(d) {
   window.__BAKED_MIN = {};
   window.__BAKED_QUOTE = {};   // 烤库「昨日收盘+全天涨跌」:非开市时段卡片数字的权威口径
   [['spark-ndx', '纳指100', 0], ['spark-spx', '标普500', 1], ['spark-qqq', 'QQQ', 1], ['spark-voo', 'VOO', 1],
+   ['spark-dji', '道琼斯', 1], ['spark-dia', 'DIA', 1],
    ['spark-sh', '上证指数', 1], ['spark-cyb', '创业板指', 1],
    ['spark-hs', '恒生科技', 1], ['spark-dv', '南方红利低波50', 1]].forEach(([id, name, fb]) => {
     const m = mi[name], q = (d.index_quotes || {})[name];
@@ -867,6 +991,9 @@ document.querySelectorAll('.chart-block').forEach(block => {
    通道：yingman.chitong-indextracking.xyz（自有域名 → index-tracking Worker → 新浪行情）
    覆盖：纳斯达克100 / 标普500（美股 gb_ 现货；2026-12-08 起撤分时图只留价格）、
          QQQ / VOO（美股 ETF 全天候价格卡：无分时、四阶段徽标，2026-12-08 新增）、
+         日经225 / 韩国综合 / 台湾加权（2026-12-08 新增，同晚定稿：台湾归中国组
+         末位、日韩归亚太组；走 Worker /apquote、/apchart 两路由，失手
+         回落 CNBC 浏览器直连，取数脚本在文件末尾自成一段）、
          上证指数 / 创业板指（A股）、
          恒生科技（港股 rt_hkHSTECH）、南方红利低波50（沪市 ETF 515450 场内点位，与页脚
          定投联接基金 008163 同标；原「红利低波」中证 H30269 指数卡 2026-12-03 改换）。
@@ -889,13 +1016,16 @@ document.querySelectorAll('.chart-block').forEach(block => {
     // 当日走势高度一致，迷你线不展示数值；红绿仍按纳指100 自己的昨收/现价计算。
     // A 股分时主源=腾讯分钟线（经 Worker /tminute，实测最稳），东财 trends2 经 CF 兜底；
     // 东财通道间歇性 520：页面每 120 秒轮询自动补帧，失败保留上一帧。
-    { code: 'gb_ndx',   secid: '105.QQQ',    us: 1, mkt: 'us', priceId: 'price-ndx', changeId: 'change-ndx', sparkId: 'spark-ndx' },   // 纳斯达克100（2026-12-08 分时已撤：sparkId 仅作烤库键）
-    // QQQ/VOO 全天候价格卡（2026-12-08 新增）：无分时图（sparkId 一并只作烤库行情键，
-    // 画线链路查无元素时自行静默）。etf24=1 = 按美股 23 小时四段走——延长时段报价照跳
-    //（新浪延长快照自带的涨跌额/% 基线=最近一次正式收盘），徽标显示当前所处阶段
+    { code: 'gb_ndx',   secid: '105.QQQ',    us: 1, mkt: 'us', priceId: 'price-ndx', changeId: 'change-ndx', sparkId: 'spark-ndx' },   // 纳斯达克100（2026-12-08 晚恢复分时：线=东财 105.QQQ，数字=指数口径）
+    // QQQ/VOO 全天候分时卡（2026-12-08 新增，同晚恢复分时）：etf24=1 = 按美股 23 小时
+    // 四段走——延长时段报价照跳（新浪延长快照自带的涨跌额/% 基线=最近一次正式收盘），
+    // 徽标显示当前所处阶段；分时线=各自 ETF 的东财分钟线。QQQ 线与纳指100 线同源同形
     { code: 'gb_qqq',   secid: '105.QQQ',    us: 1, mkt: 'us', etf24: 1, priceId: 'price-qqq', changeId: 'change-qqq', sparkId: 'spark-qqq' },   // QQQ 纳指100ETF
     { code: 'gb_voo',   secid: '107.VOO',    us: 1, mkt: 'us', etf24: 1, priceId: 'price-voo', changeId: 'change-voo', sparkId: 'spark-voo' },   // VOO 标普500ETF
-    { code: 'gb_inx',   secid: '100.SPX',    us: 1, mkt: 'us', livePre: 1, priceId: 'price-spx', changeId: 'change-spx', sparkId: 'spark-spx' },   // 标普500（2026-12-08 分时已撤：sparkId 仅作烤库键）
+    { code: 'gb_inx',   secid: '100.SPX',    us: 1, mkt: 'us', livePre: 1, priceId: 'price-spx', changeId: 'change-spx', sparkId: 'spark-spx' },   // 标普500（分时=东财 100.SPX）
+    // 道琼斯/DIA（2026-12-08 晚新增，美国组 3+3 满排、指数上 ETF 下的配对列）：
+    { code: 'gb_dji',   secid: '100.DJIA',   us: 1, mkt: 'us', livePre: 1, priceId: 'price-dji', changeId: 'change-dji', sparkId: 'spark-dji' },   // 道琼斯（分时=东财 100.DJIA；延长时段照标普500 只进页一帧）
+    { code: 'gb_dia',   secid: '107.DIA',    us: 1, mkt: 'us', etf24: 1, priceId: 'price-dia', changeId: 'change-dia', sparkId: 'spark-dia' },   // DIA 道指ETF（23 小时四段，与 QQQ/VOO 同玩法）
     { code: 'sh000001', secid: '1.000001',   us: 0, livePre: 1, tcode: 'sh000001', priceId: 'price-sh',  changeId: 'change-sh',  sparkId: 'spark-sh' },    // 上证指数
     { code: 'sz399006', secid: '0.399006',   us: 0, livePre: 1, tcode: 'sz399006', priceId: 'price-cyb', changeId: 'change-cyb', sparkId: 'spark-cyb' },    // 创业板指
     // 恒生科技：港股指数走腾讯分钟线（午休行自动省略，与 A 股同构）；东财兜底必须用
@@ -933,7 +1063,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
     'box-shadow:0 1px 4px rgba(217,119,6,.4)}' +
     '.rt-badge.ext::before{content:"";display:inline-block;width:6px;height:6px;' +
     'border-radius:50%;background:#fff;margin-right:4px;vertical-align:1px;opacity:.9}' +
-    '.rt-ny{font-size:10px;font-weight:600;padding:1px 6px;border-radius:4px;margin-left:2px;' +
+    '.rt-ny{font-size:10px;font-weight:600;padding:1px 6px;border-radius:4px;margin-left:auto;' +
     'background:rgba(100,116,139,.08);color:#64748b;border:1px solid rgba(100,116,139,.22);' +
     'font-variant-numeric:tabular-nums}';
   document.head.appendChild(style);
@@ -1094,7 +1224,9 @@ document.querySelectorAll('.chart-block').forEach(block => {
       if (!nameEl) return;
       const tag = nameEl.querySelector('.rt-badge');
       if (tag) { if (m.etf24) setEtfBadge(tag); else setBadge(tag, mktOpen(m)); }
-      const chip = nameEl.querySelector('.rt-ny');
+      // 美东钟在涨跌行右端（与 paintQuote 同位）：30 秒一路带过去，页面开着换段也更新
+      const chgEl = document.getElementById(m.changeId);
+      const chip = chgEl && chgEl.querySelector('.rt-ny');
       if (chip) chip.textContent = '美东 ' + nowNy();
     });
   }
@@ -1240,9 +1372,11 @@ document.querySelectorAll('.chart-block').forEach(block => {
       // 状态词区分开市/收市（含A股午休、港股午休、金交所夜盘），时间恒为当前北京时间；
       // 全天候价格卡按四阶段换徽标（盘前/盘后/夜盘黄底、盘中绿实时、收市灰收盘）
       if (m.etf24) setEtfBadge(tag); else setBadge(tag, mktOpen(m));
+      // 美东钟挂涨跌行右端（2026-12-08 晚）：原名行三件套（名称+徽标+钟）在窄卡里放不下
+      // 会把钟挤成第二行、卡与卡参差；挪行后名称行恒为「名称+徽标」一行，价格基线全卡齐平
       if (m.mkt === 'us') {
-        let chip = nameEl.querySelector('.rt-ny');
-        if (!chip) { chip = document.createElement('span'); chip.className = 'rt-ny'; nameEl.appendChild(chip); }
+        let chip = changeEl.querySelector('.rt-ny');
+        if (!chip) { chip = document.createElement('span'); chip.className = 'rt-ny'; changeEl.appendChild(chip); }
         chip.textContent = '美东 ' + nowNy();
       }
     }
@@ -1476,7 +1610,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
   }
 
   function minutePull(m, once) {
-    if (!document.getElementById(m.sparkId)) return;   // 无分时图的卡（四张美股卡 2026-12-08 起）：不取数不画线
+    if (!document.getElementById(m.sparkId)) return;   // 卡查无分时图元素时静默跳过（机制保留备用）
     const open = mktOpen(m);
     paintTqFromBaked(m);
     // 开市逐分钟补帧；非开市仅进页面时补拉一次（此后保持画面，120 秒轮询不再打扰）
@@ -1575,6 +1709,216 @@ document.querySelectorAll('.chart-block').forEach(block => {
   pollTqQuotes(true);                    // 进页面立即修一次 tq 价格（快照含真实收盘与昨收，收盘后进页也正确）
   window.__rtMinute = minutePull;        // 调试钩子：控制台可手动 minutePull(MAP[0], 1) 单卡验证
   window.__sessElapsed = sessionElapsedMin;
+})();
+</script>
+
+<script>
+/* ── 亚洲分时卡（日经225/韩国综合/台湾加权 · 2026-12-08 新增，同晚定稿归组：
+   台湾入中国组末位、日韩入亚太组）──
+   与上方实时插件各自独立：不共变量、不共节律，坏了也不互相连坐。卡片形态
+   与沪深港图卡一致（带内 165×55 的 .spark），本脚本按 .card-spark 类认卡。数据源
+   CNBC 免费接口，走自家 Worker 双保险（/apquote 快照、/apchart 分钟柱，
+   边缘 5/60 秒小缓存把全站访客的轮询并成边缘每 5/60 秒最多一次上游请求；
+   Worker 失手自动落回 CNBC 浏览器直连——两接口响应头均带
+   Access-Control-Allow-Origin: *，2026-12-08 实测国内直连可达）：
+   · 快照 restQuote —— 5 秒一轮，价格/涨跌自带「对交易所昨收」口径；
+   · 分钟柱 ts-api /harmony/app/charts/unix/{起}/{止}.json?symbol=… —— 60 秒一轮；
+     多票同拉实测报 Security Master not found，一次只拉一只、三卡三请求；
+     分钟行自动覆盖全天会话（2026-12-08 实测日经当日 334 行 09:00→15:45）。
+     判日只认 tradeTimeinMills 转交易所当地日：行自带的 tradeTime 字符串是
+     纽约钟——纽约零点（北京 13:00）之后它才与当地日期相等，当天晚间曾把
+     整条线错裁成只剩下午半截，绝不能用它与快照日期比对。
+   两条腿全失手：数字与曲线保留上一帧；收盘/周末显示最近交易日全天线。
+   千分位陷阱：快照 last 自带逗号（"59,989.09"），parseFloat 会在逗号处截断，
+   必须先去逗号——QQQ/VOO 两百多级的报价碰不到千分位，所以美股卡那次没踩到 */
+(function () {
+  const SNAP_MS = 5000, BARS_MS = 60000;
+  const AP_PROXY = 'https://yingman.chitong-indextracking.xyz/';   // /apquote /apchart（Worker v3.7）
+  const SNAP_FALLBACK = 'https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol' +
+    '?requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&symbols=.N225%7C.KS11%7C.TWII';
+  const CHART_URL = 'https://ts-api.cnbc.com/harmony/app/charts/unix/';
+  /* 交易时段（当地钟分钟区间，含端点）：东京 09:00-11:30/12:30-15:30（午休豁免）、
+     首尔 09:00-15:30、台北 09:00-13:30；法定节假日不判断——停市只是不跳，无副作用 */
+  const SESSIONS = {
+    'Asia/Tokyo': [[540, 690], [750, 930]],
+    'Asia/Seoul': [[540, 930]],
+    'Asia/Taipei': [[540, 810]],
+  };
+
+  const cards = [];
+  document.querySelectorAll('div.quote-card.card-spark').forEach(el => {
+    const priceEl = el.querySelector('.quote-price');
+    if (!priceEl || !el.dataset.code) return;
+    cards.push({
+      code: el.dataset.code, tz: el.dataset.tz, city: el.dataset.city,
+      priceEl: priceEl, chgEl: el.querySelector('.quote-change'),
+      badgeEl: el.querySelector('.rt-badge'), clockEl: el.querySelector('.rt-city'),
+      sparkEl: el.querySelector('.spark'), hintEl: el.querySelector('.spark-hint'),
+      axisEl: el.querySelector('.spark-axis'),
+      quote: null,   // { last, chg, pct, day=交易所当地日 YYYYMMDD（分钟柱按天过滤的钥匙） }
+      bars: null,    // [{t: 毫秒时间戳, c: 收盘价, st: 行自带当地钟字符串}]
+    });
+  });
+  if (!cards.length) return;
+
+  const clockAt = tz => {
+    try {
+      return new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23',
+        hour: '2-digit', minute: '2-digit' }).format(new Date());
+    } catch (e) { return '--:--'; }
+  };
+  /* 交易所此刻开市？（当地周六日与时段外一律「收盘」；与 A 股卡同一口径：不判节假日） */
+  function isLocalNow(tz) {
+    const d = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23',
+      hour: '2-digit', minute: '2-digit', weekday: 'short' }).formatToParts(new Date());
+    const get = k => (d.find(p => p.type === k) || {}).value;
+    if (get('weekday') === 'Sat' || get('weekday') === 'Sun') return false;
+    const t = (+get('hour')) * 60 + (+get('minute'));
+    return (SESSIONS[tz] || []).some(([a, b]) => t >= a && t < b);
+  }
+
+  /* Worker 优先、直连兜底：两路应答同为 CNBC 原形状（透传不加工），Reduce 链谁先成用谁 */
+  function fetchJson(urls) {
+    return urls.reduce((chain, u) => chain.catch(() =>
+      fetch(u, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); })
+    ), Promise.reject());
+  }
+
+  /* 快照 5 秒一轮：竖线分隔一次拉三只；CNBC 的 last 自带千分位逗号，先去再 parseFloat */
+  function pullQuotes() {
+    fetchJson([AP_PROXY + 'apquote', SNAP_FALLBACK]).then(j => {
+      const rows = (j && j.FormattedQuoteResult && j.FormattedQuoteResult.FormattedQuote) || [];
+      rows.forEach(r0 => {
+        const c = cards.find(x => x.code === r0.symbol);
+        if (!c) return;
+        const last = parseFloat(String(r0.last || '').replace(/,/g, ''));
+        const chg = parseFloat(r0.change), pct = parseFloat(r0.change_pct);
+        if (!isFinite(last) || last <= 0) return;
+        c.quote = {
+          last: last,
+          chg: isFinite(chg) ? chg : null,
+          pct: isFinite(pct) ? pct : null,
+          /* last_time 自带交易所当地钟（2026-12-08T14:55:10+0900），前十位=当地日 */
+          day: String(r0.last_time || '').slice(0, 10),
+        };
+        paint(c);
+      });
+    }).catch(() => { /* 两路全失手：保留上一帧，下一轮自会续上（与主插件同一脾气） */ });
+  }
+
+  function paint(c) {
+    const q = c.quote;
+    const open = isLocalNow(c.tz);
+    if (c.badgeEl) {
+      c.badgeEl.textContent = open ? '实时' : '收盘';
+      c.badgeEl.className = 'rt-badge ' + (open ? 'open' : 'closed');
+    }
+    if (c.clockEl) c.clockEl.textContent = c.city + ' ' + clockAt(c.tz);
+    if (!q) return;
+    c.priceEl.className = 'quote-price';
+    c.priceEl.textContent = q.last.toLocaleString('en-US',
+      { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const cls = (q.pct > 0) ? 'up' : (q.pct < 0 ? 'down' : 'flat');
+    const chg = isFinite(q.chg) ? q.chg : 0, pct = isFinite(q.pct) ? q.pct : 0;
+    if (c.chgEl) {
+      c.chgEl.className = 'quote-change ' + cls;
+      c.chgEl.textContent = (chg > 0 ? '+' : '') + chg.toFixed(2) + '　' +
+        (pct > 0 ? '+' : '') + pct.toFixed(2) + '%';
+      // 地区钟挂涨跌行右端（台湾卡无钟自动跳过）：textContent 覆写每帧会把它连根
+      // 拔掉，缓存引用还在——覆写完原样挂回，钟位恒定不动
+      if (c.clockEl) c.chgEl.appendChild(c.clockEl);
+    }
+    drawSpark(c);
+  }
+
+  /* 毫秒柱 → 交易所当地日（en-CA 恰好输出 YYYY-MM-DD，与快照日同格式）。
+     判日一律用真时间戳，与纽约钟无关（见头注）。 */
+  const DAY_FMTS = {};
+  const dayFmt = tz => DAY_FMTS[tz] ||
+    (DAY_FMTS[tz] = new Intl.DateTimeFormat('en-CA',
+      { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }));
+
+  /* 分钟柱 60 秒一轮：过去 20 小时窗口必盖住「今天所在交易日」；再按快照的
+     当地日过滤，收盘/周末拿到的就是该交易日全天线，混进窗口的旧日柱丢弃。
+     过滤后不足两行（开市初段今日线刚冒头）宁用整窗、不空白 */
+  function pullBars(c) {
+    const t1 = Math.floor(Date.now() / 1000), t0 = t1 - 20 * 3600;
+    const qs = '?symbol=' + encodeURIComponent(c.code);
+    fetchJson([AP_PROXY + 'apchart' + qs, CHART_URL + t0 + '/' + t1 + '.json' + qs])
+      .then(j => {
+        const ab = (j && j.barData && j.barData.priceBars) || [];
+        let pts = ab.map(b => ({
+          t: Number(b.tradeTimeinMills), c: Number(b.close),
+        })).filter(p => isFinite(p.c) && p.c > 0 && p.t > 0);
+        const want = c.quote && c.quote.day;
+        if (want) {
+          const f = dayFmt(c.tz);
+          const dayPts = pts.filter(p => f.format(new Date(p.t)) === want);
+          if (dayPts.length >= 2) pts = dayPts;
+        }
+        if (pts.length < 2) return;
+        c.bars = pts;
+        paint(c);
+      })
+      .catch(() => { /* 两路全失手：曲线保留上一帧 */ });
+  }
+
+  /* 缩成分时：红涨绿跌细线 + 昨收虚线基准 + 末端小点；横轴三枚刻度取实际柱子的
+     当地钟（东经午休省行时，中点自然落在午后——是诚实时间不是均分假钟点） */
+  function drawSpark(c) {
+    const svg = c.sparkEl, W = 120, H = 40, pad = 3;
+    const pts = c.bars, q = c.quote;
+    if (!pts) {
+      if (c.hintEl) { c.hintEl.style.display = 'flex'; c.hintEl.textContent = '等待行情'; }
+      svg.innerHTML = '';
+      if (c.axisEl) c.axisEl.innerHTML = '';
+      return;
+    }
+    if (c.hintEl) c.hintEl.style.display = 'none';
+    const pre = (q && isFinite(q.chg)) ? q.last - q.chg : null;
+    let lo = Infinity, hi = -Infinity;
+    pts.forEach(p => { lo = Math.min(lo, p.c); hi = Math.max(hi, p.c); });
+    if (pre != null && isFinite(pre)) { lo = Math.min(lo, pre); hi = Math.max(hi, pre); }
+    const span = (hi - lo) || (hi * 0.001 || 1);
+    lo -= span * 0.06; hi += span * 0.06;
+    const Y = v => H - pad - (v - lo) / (hi - lo) * (H - pad * 2);
+    const line = pts.map((p, i) =>
+      (i ? 'L' : 'M') + (i / (pts.length - 1) * W).toFixed(2) + ' ' + Y(p.c).toFixed(2)).join(' ');
+    const up = (q && isFinite(q.chg)) ? q.chg >= 0
+      : ((q && isFinite(q.pct)) ? q.pct >= 0
+        : pts[pts.length - 1].c >= pts[0].c);
+    const col = up ? '#dc2626' : '#16a34a';
+    let html = '<path d="' + line + ' L' + W + ' ' + H + ' L0 ' + H + ' Z" fill="' + col + '" opacity="0.07"/>';
+    /* 线宽与主插件 drawSpark 全同：1.7px 恒定（non-scaling，不受 165×55 等比拉伸影响），
+       三组卡片的分时线粗细完全一致 */
+    html += '<path d="' + line + '" fill="none" stroke="' + col + '" stroke-width="1.7" stroke-linejoin="round" ' +
+      'stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+    if (pre != null && isFinite(pre)) {
+      const y = Y(pre).toFixed(2);
+      html += '<line x1="0" y1="' + y + '" x2="' + W + '" y2="' + y +
+        '" stroke="#9aa4b2" stroke-width="0.8" stroke-dasharray="3,2.4" fill="none" vector-effect="non-scaling-stroke"/>';
+    }
+    /* 端点圆点同主插件做法：视箱被拉伸，ellipse 按当前渲染尺寸反算 rx/ry，
+       固定成屏幕上 2px 半径的正圆 */
+    const rect = svg.getBoundingClientRect();
+    const sx = rect.width / W || 1, sy = rect.height / H || 1;
+    html += '<ellipse cx="' + W + '" cy="' + Y(pts[pts.length - 1].c).toFixed(2) +
+      '" rx="' + (2 / sx).toFixed(2) + '" ry="' + (2 / sy).toFixed(2) + '" fill="' + col + '"/>';
+    svg.innerHTML = html;
+    if (c.axisEl) {
+      const f = new Intl.DateTimeFormat('en-GB', { timeZone: c.tz, hourCycle: 'h23',
+        hour: '2-digit', minute: '2-digit' });
+      const midP = pts[Math.floor((pts.length - 1) / 2)];
+      c.axisEl.innerHTML = '<span>' + f.format(new Date(pts[0].t)) + '</span>' +
+        '<span>' + f.format(new Date(midP.t)) + '</span>' +
+        '<span>' + f.format(new Date(pts[pts.length - 1].t)) + '</span>';
+    }
+  }
+
+  pullQuotes();
+  cards.forEach(pullBars);
+  setInterval(pullQuotes, SNAP_MS);
+  setInterval(() => cards.forEach(pullBars), BARS_MS);
 })();
 </script>
 </body>
