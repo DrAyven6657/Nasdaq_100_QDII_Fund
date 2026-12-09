@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f5f6f8">
-<title>纳指100 / 标普500 / 道琼斯 日K线</title>
+<title>纳指100 / 标普500 / 道琼斯 / VIX 日K线</title>
 <script>
 /* 亮暗皮肤引导：先读记忆，其次跟系统偏好。类名要在首帧前落位，避免闪白/闪黑 */
 (function () {
@@ -94,8 +94,8 @@
 <div class="container">
   <header>
     <div>
-      <h1>纳指100 / 标普500 / 道琼斯 日K线</h1>
-      <div class="sub">数据源：东方财富（US 指数日K） · 红涨绿跌 · 悬停看开高低收 · 滚轮 / 底部滑杆拖拽缩放<span id="splice-note"></span></div>
+      <h1>纳指100 / 标普500 / 道琼斯 / 恐慌指数VIX 日K线</h1>
+      <div class="sub">数据源：东方财富（US 指数日K）· VIX 走 Yahoo（经自家 Worker） · 红涨绿跌 · 悬停看开高低收 · 滚轮 / 底部滑杆拖拽缩放<span id="splice-note"></span></div>
     </div>
     <button class="theme-btn" id="theme-btn" type="button">🌙 暗色</button>
   </header>
@@ -151,6 +151,23 @@
     <div class="chart-wrap" id="wrap-道琼斯"></div>
   </div>
 
+  <div class="chart-block" data-idx="VIX">
+    <div class="chart-head">
+      <span class="chart-title">恐慌指数 VIX</span>
+      <span class="chart-price" id="price-VIX">—</span>
+      <span class="chart-chg" id="chg-VIX">—</span>
+      <span class="legend">
+        <span><i style="background:var(--ma5)"></i>MA5 <b id="ma5-VIX">—</b></span>
+        <span><i style="background:var(--ma20)"></i>MA20 <b id="ma20-VIX">—</b></span>
+        <span><i style="background:var(--ma50)"></i>MA50 <b id="ma50-VIX">—</b></span>
+        <span><i style="background:var(--ma200)"></i>MA200 <b id="ma200-VIX">—</b></span>
+      </span>
+      <span class="range" id="range-VIX"></span>
+    </div>
+    <div class="chart-sub" id="info-VIX"></div>
+    <div class="chart-wrap" id="wrap-VIX"></div>
+  </div>
+
   <footer>日K数据由 kline_data.py 生成（kline_data.js），双击本页需先运行该脚本刷新数据</footer>
 </div>
 
@@ -166,7 +183,7 @@
     el.textContent = ' · 纳斯达克100：' + m.prefix.end + ' 前为 QQQ 价格折算拼接，仅作趋势参考';
   }
 })();
-['纳指100', '标普500', '道琼斯'].forEach(function (idx) {
+['纳指100', '标普500', '道琼斯', 'VIX'].forEach(function (idx) {
   window.KLINE_ECHARTS.init({
     idx: idx,
     elId: 'wrap-' + idx,

@@ -318,6 +318,73 @@
     .qh-grid { grid-template-columns: 1fr; grid-auto-flow: row; grid-template-rows: none; }
     .qh-nm { width: 120px; }
   }
+  /* ── VIX 恐慌温度计通栏（2026-12-09）：美国组末尾一格通栏。VIX 是状态仪表不是
+     行情数字——主视觉状态色跟「档位」走、绝不跟涨跌走（VIX 涨≠好事，跟全站红绿走
+     会反向误读）。档位线取市场常用 15/20/30/45（1990 年来中位数≈17.5），历史语境
+     （近1年分位 + 52 周高低）由 kline_data.js 的 VIX 日线在前端现算 ── */
+  .vix-strip { grid-column: 1 / -1; display: none; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 8px 28px; padding: 8px 18px; border: 1px solid var(--border);
+    border-left: 4px solid var(--lv, #6b7280); border-radius: 10px; background: var(--card); }
+  .vix-strip.show { display: flex; }
+  /* 2026-12-09 用户定稿：条底改白/卡片色，档位色只留在左边框、圆点、胶囊与数字；
+     --lv-bg 随之退役（指针抠边、虚线数值牌改用 --card） */
+  .vix-lv1 { --lv: #2563eb; }
+  .vix-lv2 { --lv: #d97706; }
+  .vix-lv3 { --lv: #ea580c; }
+  .vix-lv4 { --lv: #dc2626; }
+  .vix-lv5 { --lv: #991b1b; }
+  html.dark .vix-lv1 { --lv: #60a5fa; }
+  html.dark .vix-lv2 { --lv: #f59e0b; }
+  html.dark .vix-lv3 { --lv: #fb923c; }
+  html.dark .vix-lv4 { --lv: #f87171; }
+  html.dark .vix-lv5 { --lv: #ef4444; }
+  .vix-dot { background: var(--lv); }
+  .vix-pill { margin-left: 8px; background: var(--lv, #6b7280); color: #fff; border-radius: 11px;
+    padding: 1px 10px; font-size: 12px; font-weight: 700; }
+  .vix-main { min-width: 250px; }
+  /* 标题行加框加亮：VIX 是条目的主角，名称行比普通行情卡大两号且加重 */
+  .vix-main .quote-name { font-size: 16px; font-weight: 800; color: var(--strong, var(--text)); }
+  .vix-main .quote-dot { width: 10px; height: 10px; }
+  .vix-row { display: flex; align-items: baseline; gap: 10px; margin: 2px 0 0; }
+  .vix-price { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums;
+    color: var(--lv); line-height: 1.1; }
+  .vix-chg { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .vix-chg.up { color: var(--up); } .vix-chg.down { color: var(--down); }
+  .vix-cap { font-size: 11.5px; color: var(--muted); }
+  /* 左块补位说明句：现值在过去 1 年（252 个交易日）里的位置，由烤库 VIX 日线现算 */
+  .vix-note { margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border);
+    font-size: 12px; font-weight: 600; color: var(--strong, var(--text)); }
+  /* 中段「温度计刻度尺」两种摆法的最终版（2026-12-09）：收进右侧一列，叠在
+     近1年走势图正下方——满量程 0~80（VIX 史上极值 82.69），五档分段渐变、
+     刻度对齐档位边界，指针随现值游动；指针色=当前档位色，描边=条底色抠边 */
+  .vix-scale { margin-top: 3px; }
+  .vix-scale-bar { position: relative; height: 10px; border-radius: 5px;
+    background: linear-gradient(90deg,
+      #2563eb 0%, #2563eb 18.75%, #d97706 18.75%, #d97706 25%,
+      #ea580c 25%, #ea580c 37.5%, #dc2626 37.5%, #dc2626 56.25%,
+      #991b1b 56.25%, #991b1b 100%); }
+  .vix-needle { position: absolute; top: -4px; left: 0; width: 2px; height: 18px;
+    border-radius: 1px; background: var(--lv, #6b7280);
+    box-shadow: 0 0 0 2px var(--card);
+    transform: translateX(-1px); transition: left .5s; }
+  .vix-scale-ticks { position: relative; height: 12px; margin-top: 2px;
+    font-size: 10.5px; line-height: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .vix-scale-ticks i { position: absolute; transform: translateX(-50%); font-style: normal; }
+  .vix-scale-ticks i:first-child { transform: none; }
+  .vix-scale-ticks i:last-child { transform: translateX(-100%); }
+  .vix-hist { flex: 1 1 auto; min-width: 380px; max-width: 780px; }
+  .vix-chart { display: block; width: 100%; max-width: 100%; height: 100px; }
+  /* 档位虚线的数值标：盖在 SVG 之上的 HTML 小标（SVG 被 preserveAspectRatio 拉伸，
+     里面放 text 会横变形），左缘起、底色抠除虚线便于读数 */
+  .vix-chart-wrap { position: relative; }
+  .vix-grid-labels { position: absolute; inset: 0; pointer-events: none; }
+  .vix-grid-labels i { position: absolute; left: -6px; transform: translate(-100%, -60%);
+    font-size: 10px; line-height: 1; font-style: normal; font-weight: 600;
+    color: var(--muted); background: var(--card); padding: 0 2px;
+    border-radius: 2px; font-variant-numeric: tabular-nums; }
+  .vix-hist-cap { display: flex; justify-content: space-between; gap: 12px; font-size: 11px;
+    color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 2px; }
+  @media (max-width: 760px) { .vix-hist { width: 100%; } .vix-chart { width: 100%; } }
 </style>
 </head>
 <body>
@@ -420,6 +487,31 @@
       <div class="quote-chart">
         <svg class="spark" id="spark-dia" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
         <div class="spark-axis" data-mkt="us"><span></span><span></span><span></span></div>
+      </div>
+    </div>
+    <!-- VIX 恐慌温度计（2026-12-09）：CBOE 波动率指数，是状态仪表不是行情数字，
+         故不做行情小卡、单独通栏。实时=CNBC restQuote（60 秒轮询，CORS 全开浏览器
+         直连；Worker /apquote 扩码收编后可换经边缘）；历史语境=kline_data.js 烤库
+         Yahoo ^VIX 日线（1990 起），近一年分位/52 周高低前端现算。档位 <15 平静 /
+         15~20 警惕 / 20~30 紧张 / ≥30 恐慌 / ≥45 极端。两腿全断保留上一帧；
+         首帧前整条隐藏（同 AI 摘要脾气） -->
+    <div class="vix-strip" id="vix-strip">
+      <div class="vix-main">
+        <div class="quote-name"><span class="quote-dot vix-dot"></span>恐慌指数 VIX<span class="rt-badge closed" id="vix-badge" style="display:none"></span><span class="vix-pill" id="vix-pill">—</span></div>
+        <div class="vix-row"><span class="vix-price" id="vix-price">获取中</span><span class="vix-chg" id="vix-chg"></span></div>
+        <div class="vix-cap">CBOE 波动率指数 · 美股未来 30 日隐含波动（年化口径）</div>
+        <div class="vix-note" id="vix-note">—</div>
+      </div>
+      <div class="vix-hist" id="vix-hist">
+        <div class="vix-chart-wrap">
+          <svg class="vix-chart" id="vix-chart" viewBox="0 0 200 44" preserveAspectRatio="none" aria-hidden="true"></svg>
+          <div class="vix-grid-labels" id="vix-grid-labels"></div>
+        </div>
+        <div class="vix-hist-cap"><span id="vix-52l"></span><span>近 1 年</span><span id="vix-52h"></span></div>
+        <div class="vix-scale" id="vix-scale">
+          <div class="vix-scale-bar"><i class="vix-needle" id="vix-needle"></i></div>
+          <div class="vix-scale-ticks"><i style="left:0">0</i><i style="left:18.75%">15</i><i style="left:25%">20</i><i style="left:37.5%">30</i><i style="left:56.25%">45</i><i style="left:100%">80</i></div>
+        </div>
       </div>
     </div>
   </div>
@@ -2227,6 +2319,125 @@ document.querySelectorAll('.chart-block').forEach(block => {
     paint();
     window.dispatchEvent(new Event('themechange'));
   });
+})();
+</script>
+
+<script>
+/* ── VIX 恐慌温度计（2026-12-09）：与上面两套行情插件不共变量、不共节律 ──
+   实时：CNBC restQuote（.VIX）60 秒一轮，浏览器直连（CORS 全开、国内实测可达；
+   Worker /apquote 现固定三只亚太码，扩码收编后可换成经边缘）。60 秒足够——VIX
+   不是秒级行情，犯不着像报价卡那样高频。
+   历史：kline_data.js 烤库的 VIX 日线（Yahoo ^VIX 1990 起），取近 252 个交易日
+   收盘现算「1 年分位 + 52 周高低」；烤库未重跑前历史块整块隐藏、只出实时值。
+   设计铁律：主视觉状态色跟「档位」走、绝不跟涨跌走（VIX 涨≠好事，跟全站红绿走
+   会反向误读）；两腿全失手保留上一帧；首帧前整条隐藏（同 AI 摘要脾气） */
+(function () {
+  const SNAP_MS = 60000;
+  const SNAP_URL = 'https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol' +
+    '?requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&symbols=.VIX';
+  const $ = id => document.getElementById(id);
+  const strip = $('vix-strip');
+  if (!strip) return;
+  const pill = $('vix-pill'), priceEl = $('vix-price'), chgEl = $('vix-chg'),
+    badge = $('vix-badge'), hist = $('vix-hist'),
+    chart = $('vix-chart'), capL = $('vix-52l'), capH = $('vix-52h'),
+    needle = $('vix-needle'), note = $('vix-note'), gridLb = $('vix-grid-labels');
+  /* 档位（含下沿判定，区间从高到低首个命中）：与 CSS .vix-lv1~5 一一对应 */
+  const BANDS = [
+    [45, '极端', 'vix-lv5'], [30, '恐慌', 'vix-lv4'], [20, '紧张', 'vix-lv3'],
+    [15, '警惕', 'vix-lv2'], [0, '平静', 'vix-lv1'],
+  ];
+  const bandOf = v => BANDS.find(b => v >= b[0]) || BANDS[BANDS.length - 1];
+  /* 徽标：纽约钟工作日 09:30~16:00 算「实时」，其余「收盘」（VIX 自身 CBOE 全天时段同此） */
+  let NYF = null;
+  try {
+    NYF = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23',
+      hour: '2-digit', minute: '2-digit', weekday: 'short' });
+  } catch (e) { /* 老浏览器无 timeZone 支持：宁亮「实时」不乱降级 */ }
+  const nyOpen = () => {
+    if (!NYF) return true;
+    const p = {};
+    NYF.formatToParts(new Date()).forEach(x => { p[x.type] = x.value; });
+    if (p.weekday === 'Sat' || p.weekday === 'Sun') return false;
+    const t = (+p.hour) * 60 + (+p.minute);
+    return t >= 570 && t < 960;
+  };
+  /* 近一年收盘序列：烤库行兼容紧凑数组 [d,o,c,h,l,v] 与对象 {c,...} 两种形态 */
+  const rows = (window.KLINE_DATA || {})['VIX'] || [];
+  const closes = ((rows.length && Array.isArray(rows[0]))
+    ? rows.map(r => r[2]) : rows.map(r => r && r.c)
+  ).filter(v => typeof v === 'number' && isFinite(v)).slice(-252);
+  function paintHist(cur) {
+    if (closes.length < 30) { hist.style.display = 'none'; if (gridLb) gridLb.innerHTML = ''; return; }
+    hist.style.display = '';
+    const W = 200, H = 44, n = closes.length;
+    let lo = Math.min.apply(null, closes), hi = Math.max.apply(null, closes);
+    lo = Math.min(lo, cur); hi = Math.max(hi, cur);
+    const pad = (hi - lo) * 0.10 || hi * 0.04 || 1;
+    lo -= pad; hi += pad;
+    const Y = v => H - 3 - (v - lo) / (hi - lo) * (H - 6);
+    const X = i => (i / (n - 1)) * W;
+    let svg = '', lb = '', lbY = 1e9;
+    [15, 20, 30].forEach(g => {          // 档位参考线：在窗口内才画，左缘带数值标；
+      if (g > lo && g < hi) {            // 量程被大波动拉宽时数字牌会挤叠，故只与
+        const gy = Y(g).toFixed(1);      // 上一颗相距 ≥12%（≈12px）才放牌，太挤就让
+        svg += '<line x1="0" y1="' + gy + '" x2="' + W + '" y2="' + gy +
+          '" stroke="#9aa4b2" stroke-width=".7" stroke-dasharray="2.5,2.2" opacity=".55" vector-effect="non-scaling-stroke"/>';
+        const py = Y(g) / H * 100;
+        if (lbY - py >= 12) {
+          lb += '<i style="top:' + py.toFixed(1) + '%">' + g + '</i>';
+          lbY = py;
+        }
+      }
+    });
+    const line = closes.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join('');
+    svg += '<path d="' + line + ' L' + W + ' ' + (H - 3) + ' L0 ' + (H - 3) + ' Z" fill="var(--lv)" opacity=".08"/>';
+    svg += '<path d="' + line + '" fill="none" stroke="var(--lv)" stroke-width="1.6" stroke-linejoin="round" ' +
+      'stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
+    chart.innerHTML = svg;
+    if (gridLb) gridLb.innerHTML = lb;
+    capL.textContent = '52周低 ' + Math.min.apply(null, closes).toFixed(2);
+    capH.textContent = '52周高 ' + Math.max.apply(null, closes).toFixed(2);
+    /* 左块说明句：现值在过去 1 年（252 个交易日）里的位置 */
+    const below = closes.filter(v => v < cur).length / closes.length * 100;
+    if (note) note.textContent = '现值' + (below >= 50 ? '高于' : '低于') + '过去 1 年 ' +
+      Math.round(Math.max(below, 100 - below)) + '% 的交易日';
+  }
+  function paint(q) {
+    const v = q.last, chg = q.chg;
+    if (!(isFinite(v) && v > 0)) return;
+    const band = bandOf(v);
+    strip.className = ('vix-strip ' + band[2]).trim();
+    strip.classList.add('show');
+    pill.textContent = band[1];
+    priceEl.textContent = v.toFixed(2);
+    chgEl.textContent = (chg > 0 ? '+' : '') + chg.toFixed(2) + '　' +
+      (q.pct > 0 ? '+' : '') + q.pct.toFixed(2) + '%';
+    chgEl.className = 'vix-chg' + (chg > 0 ? ' up' : chg < 0 ? ' down' : '');
+    if (needle) needle.style.left = (Math.max(0, Math.min(80, v)) / 80 * 100).toFixed(2) + '%';
+    if (badge) {
+      const open = nyOpen();
+      badge.style.display = '';
+      badge.textContent = open ? '实时' : '收盘';
+      badge.className = 'rt-badge ' + (open ? 'open' : 'closed');
+    }
+    paintHist(v);
+  }
+  function pull() {
+    fetch(SNAP_URL, { cache: 'no-store' })
+      .then(r => { if (!r.ok) throw 0; return r.json(); })
+      .then(j => {
+        const it = ((j || {}).FormattedQuoteResult || {}).FormattedQuote || [];
+        const q = it.find(x => x.symbol === '.VIX');
+        const last = parseFloat(String(q && q.last || '').replace(/,/g, ''));
+        const chg = parseFloat(q && q.change), pct = parseFloat(q && q.change_pct);
+        if (!isFinite(last) || last <= 0) return;
+        paint({ last: last, chg: isFinite(chg) ? chg : 0, pct: isFinite(pct) ? pct : 0 });
+      })
+      .catch(() => { /* 两腿失手：曲线与数字保留上一帧，下一轮自会续上 */ });
+  }
+  pull();
+  setInterval(pull, SNAP_MS);
 })();
 </script>
 </body>

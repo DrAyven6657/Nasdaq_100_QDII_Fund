@@ -73,6 +73,10 @@ SYMBOLS = {
     # 与标普500 同源同链路）；新浪美股 .dji（2004 年起）为备用源，未启用。
     "道琼斯": ("eastmoney", "100.DJIA"),
     "恒生科技": ("eastmoney", "124.HSTECH"),
+    # CBOE 波动率指数 VIX（2026-12-09 新增，首页「恐慌温度计」+ kline 页全历史图）：
+    # 国内东财 100.VIX 实测空、腾讯 usVIX 数值对不上（2026-12-09 实测），走 Worker
+    # vendor=yahoo 路由（^VIX，1990-01-02 起全历史日K，行格式已转成东财同构）。
+    "VIX": ("yahoo", "^VIX"),
 }
 # 纳指100 拼接前缀 ETF：东财 105.QQQ 已持续 520（2026-11 起），改用新浪 qqq 原始价
 QQQ_SRC = ("sinaus", "qqq")
@@ -496,6 +500,15 @@ def build():
         hst = old["恒生科技"]
         print("  [兜底] 恒生科技 抓取失败，沿用旧的指数日K")
     out["恒生科技"] = _clip_rows(hst)
+    time.sleep(0.3)
+
+    # ---- VIX：CBOE 恐慌指数，Worker vendor=yahoo 路由（^VIX，1990-01 起；
+    #      2026-12-09 随首页「恐慌温度计」新增），失败沿用旧数据 ----
+    vix = fetch_kline(*SYMBOLS["VIX"])
+    if not vix and old and old.get("VIX"):
+        vix = old["VIX"]
+        print("  [兜底] VIX 抓取失败，沿用旧的指数日K")
+    out["VIX"] = vix
     time.sleep(0.3)
 
     # ---- 日经225 / 韩国综合两段已随指数下架移除（2026-12-03，见 SYMBOLS 注释）----
