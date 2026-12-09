@@ -8,9 +8,10 @@
   1. 净值/名称/申购费 天天基金 pingzhongdata（Data_netWorthTrend 末条为最新净值）
   2. 申购状态/限购金额/跟踪误差  天天基金基金详情页 HTML
   3. 管理费/托管费/销售服务费   天天基金基金概况页（f10 jbgk）
-  4. 纳指100 篮子权重全表      Slickcharts（只在北京时间 06:00 班抓一次）
+  4. QQQ 基金持仓前 25 大      stockanalysis（转载 Invesco 每日持仓，T-1 口径；
+                                只在北京时间 06:00 班抓一次）
 
-输出：data.json / data.js（供 index.html 渲染，另附纳指100 篮子权重块 ndx_basket）、
+输出：data.json / data.js（供 index.html 渲染，另附 QQQ 基金持仓块 qqq_holdings）、
      kline_data.js（指数日K，含纳指100 历史拼接）
 
 用法：python scrape.py
@@ -531,75 +532,82 @@ def write_kline_data():
         print(f"  [警告] 指数日K更新失败（保留旧的 kline_data.js）: {e}")
 
 
-# ---------------------------------------------------------------- 纳指100 篮子权重（Slickcharts，2026-12-09）
-# 教育卡「买入之前，先看清篮子」的数据底座：烤库顺手抓一份成分股权重
-# 全表（Slickcharts 公开页，/%/数字来自纳指交易所官方权重）。
-# 频率闸（2026-12-09 用户定口径）：只在北京时间 06:00 这一班抓、一天
-# 一次——update.yml 的 UTC 22:00 兜底班每天无休，正好落点；其余班次
-# 只沿用旧表、不再发请求。权重整天随股价微调、理事会季度才换名单，
-# 一天一次绰绰有余。表极轻（约百行 ≈ 5KB），入库保持源表原样、不做
-# 公司合并——Alphabet 两类股（GOOGL/GOOG）在表里是两行，怎么在页面上
-# 呈现留给前端。安检（同全站「半截数据不入库」的脾气）：行数 90~115、
-# 权重合计 80~110、首名权重 3~40、首行明显大于末行；哪条不过整表算
-# 失败，沿用上次烤库值，绝不拿半张表充数。
-def fetch_ndx_basket():
-    """抓 Slickcharts 纳指100 权重全表。行结构（2026-12-09 实测）：
-    格0=名次 格1=公司名 格2=代码 格3=权重%。失败抛异常由调用方降级。"""
-    html = fetch("https://www.slickcharts.com/nasdaq100",
-                 referer="https://www.slickcharts.com/")
+# ---------------------------------------------------------------- QQQ 基金持仓（stockanalysis，2026-12-09）
+# 教育卡「买入之前，先看清篮子」的数据底座：QQQ（Invesco 纳指100 ETF，用户
+# 拍板口径=基金实仓而非指数官方权重）的前 25 大持仓，stockanalysis.com 转载
+# Invesco 每日持仓、T-1 日口径（页面自带持仓日期，通常落在前一交易日）。
+# 频率闸（2026-12-09 定）：只在北京时间 06:00 这一班抓、一天一次——update.yml
+# 的 UTC 22:00 兜底班每天无休，正好落点；其余班次只沿用旧表、不再发请求。
+# Invesco 官方下载接口 2026-12-09 实测已改 React 壳拿不到数据，放弃官方直连。
+# 页面只直出前 25 行、后面是 JS 懒加载（翻页参数无效）——教育卡本就
+# 只展示前十大 + 其余合计，25 行足够。
+# 安检（同全站「半截数据不入库」的脾气）：行数 10~60、权重合计 40~100、
+# 首名权重 4~30、首行明显大于末行；哪条不过整表算失败，沿用上次烤库值。
+# 「rest」字段=100 减去这 25 行合计，涵盖其余持仓与现金缓冲，页面直接用。
+def fetch_qqq_holdings():
+    """抓 QQQ 持仓前 25 大。行结构（2026-12-09 实测）：格0=名次 格1=代码
+    格2=公司名 格3=权重%（后两格是持股数/最新价，烤库不收）。失败抛异常。"""
+    html = fetch("https://stockanalysis.com/etf/qqq/holdings/",
+                 referer="https://stockanalysis.com/")
     rows = []
-    for tr in re.findall(r"<tr>.*?</tr>", html, re.S):
-        cells = [re.sub(r"<[^>]+>", "", c).strip()
-                 for c in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
-        if len(cells) < 4 or not re.match(r"^\d+$", cells[0]):
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.S):
+        c = [re.sub(r"<[^>]+>", "", x).strip()
+             for x in re.findall(r"<t[dh][^>]*>(.*?)</t[dh]>", tr, re.S)]
+        if len(c) < 4 or not re.match(r"^\d+$", c[0]):
             continue
-        if not cells[1] or not cells[2]:
+        m = re.match(r"^([\d.]+)%$", (c[3] or "").replace(",", ""))
+        if not c[1] or not m:
             continue
-        try:
-            w = float(cells[3].rstrip("%").replace(",", ""))
-        except ValueError:
-            continue
+        w = float(m.group(1))
         if not (0 < w <= 100):
             continue
-        rows.append({"tk": cells[2], "nm": cells[1], "w": w})
+        rows.append({"tk": c[1], "nm": c[2], "w": w})
     total = sum(r["w"] for r in rows)
-    if not (rows and 90 <= len(rows) <= 115 and 80 <= total <= 110
-            and 3 <= rows[0]["w"] <= 40 and rows[0]["w"] > rows[-1]["w"] * 2):
+    if not (rows and 10 <= len(rows) <= 60 and 40 <= total <= 100
+            and 4 <= rows[0]["w"] <= 30 and rows[0]["w"] > rows[-1]["w"] * 2):
         raise RuntimeError(f"安检不过：{len(rows)} 行，权重合计 {total:.1f}%")
-    bj = datetime.datetime.utcnow() + datetime.timedelta(hours=8)
+    # 页面自带的持仓截止日（形如 "Dec 8, 2026"）；取不到按烤库日算
+    months = {"Jan": "01", "Feb": "02", "Mar": "03", "Apr": "04", "May": "05",
+              "Jun": "06", "Jul": "07", "Aug": "08", "Sep": "09", "Oct": "10",
+              "Nov": "11", "Dec": "12"}
+    md = re.search(r"([A-Z][a-z]{2}) (\d{1,2}), (20\d\d)", html)
+    if md and md.group(1) in months:
+        asof = f"{md.group(3)}-{months[md.group(1)]}-{int(md.group(2)):02d}"
+    else:
+        asof = (datetime.datetime.utcnow() + datetime.timedelta(hours=8)).strftime("%Y-%m-%d")
     return {
-        "updated": bj.strftime("%Y-%m-%d"),
-        "source": "slickcharts",
+        "updated": asof,
+        "source": "stockanalysis",
         "sum": round(total, 2),
+        "rest": round(100 - total, 2),
         "rows": rows,
     }
 
 
-def pick_ndx_basket():
-    """按频率闸取当班权重表：北京 06:00 班且今天未抓过才发新请求，
-    其余一律沿用旧表；任何失败都降级为沿用上一张，绝不阻断主流程。
-    去重键 = 上一张表的日期（烤库日）：同日撞班的重复触发不会再抓。"""
+def pick_qqq_holdings():
+    """按频率闸取当班持仓表：北京 06:00 班且今天未抓过才发新请求，其余一律
+    沿用旧表；任何失败都降级为沿用上一张，绝不阻断主流程。"""
     bj = datetime.datetime.utcnow() + datetime.timedelta(hours=8)
     today = bj.strftime("%Y-%m-%d")
     old = {}
     if os.path.exists(OUT_FILE):
         try:
-            old = json.load(open(OUT_FILE, encoding="utf-8")).get("ndx_basket") or {}
+            old = json.load(open(OUT_FILE, encoding="utf-8")).get("qqq_holdings") or {}
         except Exception:  # noqa
             old = {}
     if bj.hour != 6:
-        print(f"  纳指100 篮子: 本班不抓（仅北京时间 06:00 班抓），沿用 {old.get('updated') or '旧'}表")
+        print(f"  QQQ 持仓: 本班不抓（仅北京时间 06:00 班抓），沿用 {old.get('updated') or '旧'}表")
         return old or None
     if old.get("updated") == today:
-        print("  纳指100 篮子: 今日已抓过，沿用")
+        print("  QQQ 持仓: 今日已抓过，沿用")
         return old
     try:
-        fresh = fetch_ndx_basket()
-        print(f"  纳指100 篮子: {len(fresh['rows'])} 行，权重合计 {fresh['sum']:.1f}%"
-              f"（{fresh['updated']}，Slickcharts）")
+        fresh = fetch_qqq_holdings()
+        print(f"  QQQ 持仓: {len(fresh['rows'])} 行，合计 {fresh['sum']:.1f}%"
+              f"（持仓截至 {fresh['updated']}，Invesco 经 stockanalysis）")
         return fresh
     except Exception as e:  # noqa
-        print(f"  [警告] 纳指100 篮子抓取失败（沿用 {old.get('updated') or '旧表'}）: {e}")
+        print(f"  [警告] QQQ 持仓抓取失败（沿用 {old.get('updated') or '旧表'}）: {e}")
         return old or None
 
 
@@ -608,9 +616,9 @@ def main():
     start = time.time()
     print(f"[{datetime.datetime.now():%Y-%m-%d %H:%M:%S}] 开始抓取 {len(FUNDS)} 只场外基金...")
 
-    # 纳指100 篮子权重（优先抓：06:00 班的时间窗宝贵，赶在长耗时的基金循环之前；
+    # QQQ 基金持仓（优先抓：06:00 班的时间窗宝贵，赶在长耗时的基金循环之前；
     # 其余班次这里只读旧表，零请求）
-    ndx_basket = pick_ndx_basket()
+    qqq_holdings = pick_qqq_holdings()
 
     funds = []
     for code, market, ftype, index, company in FUNDS:
@@ -738,7 +746,7 @@ def main():
         "funds": funds,
         "index_quotes": index_quotes,
         "index_minutes": index_minutes,
-        "ndx_basket": ndx_basket,
+        "qqq_holdings": qqq_holdings,
     }
     # 阶段1 AI 摘要：先取出"上一次"的 data.json 作对比基线（下面马上就被本次数据覆盖）
     old_snapshot = {}
