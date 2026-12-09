@@ -83,6 +83,24 @@
   .bj-clock .tm { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums;
     letter-spacing: .5px; line-height: 1; }
   .bj-clock .sc { font-size: 13px; color: #34d399; font-weight: 600; font-variant-numeric: tabular-nums; }
+  /* ── 全球时段条（2026-12-09）：页头下的市场开闭市状态一览 ──
+     六枚市场药丸与行情卡共用 .rt-badge 状态语言（绿实时 / 黄延长时段 / 灰休市，
+     徽标样式由实时插件注入）；组点色呼应行情三组组头（美国蓝 / 中国红 / 亚太紫）。
+     药丸内：组点 + 市场名 + 状态徽标 + 开市中的「还剩」时长（美股另带当前阶段
+     迷你进度条，23 小时四段是本页要解释的核心口径）+ 当地钟（最弱一档） */
+  .mstrip { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 9px 14px; margin: 0 0 12px; }
+  .mstrip .cap { font-size: 11px; font-weight: 700; color: var(--muted);
+    letter-spacing: 2px; margin-right: 2px; flex: none; }
+  .mchip { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; cursor: default; }
+  .mstrip-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .mstrip-name { font-size: 12.5px; font-weight: 600; color: var(--text); }
+  .mstrip-aux { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .mstrip-bar { display: inline-block; width: 52px; height: 3px; border-radius: 2px;
+    background: var(--card-2); overflow: hidden; flex: none; }
+  .mstrip-bar i { display: block; height: 100%; width: 0; border-radius: 2px; background: #047857; }
+  .mstrip-clock { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
   /* 基金表上方的小注（原页头橙色横幅 2026-12-09 压缩成一行） */
   .tnote { margin: 10px 0 0; font-size: 11.5px; color: var(--muted); }
   .tnote b { font-weight: 600; }
@@ -291,7 +309,9 @@
     border-radius: 9px; padding: 2px 9px; white-space: nowrap; }
   .qh-pano { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden;
     background: var(--border-soft); margin-top: 10px; }
-  .qh-pano i { display: block; height: 100%; }
+  .qh-pano i { display: block; height: 100%;
+    background: linear-gradient(90deg, #3b82f6, #1d4ed8); }
+  html.dark .qh-pano i { background: linear-gradient(90deg, #60a5fa, #2563eb); }
   .qh-pano i.rest { flex: 1 1 auto; background: #cbd5e1; }
   html.dark .qh-pano i.rest { background: #35435e; }
   .qh-cap { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 5px; }
@@ -401,6 +421,13 @@
     </div>
   </header>
 
+  <!-- 全球时段条（2026-12-09）：六大市场开闭市状态一览，药丸由文件末尾的
+       时段条脚本按当地钟现算（会话窗口与实时插件/亚太脚本同一套口径）；
+       脚本自封闭不共变量——这条挂了不影响行情卡，反之亦然 -->
+  <div class="mstrip" id="market-strip" aria-label="全球市场开闭市状态">
+    <span class="cap">全球时段</span>
+  </div>
+
   <!-- AI 摘要：内容来自 ai_summary.js（由 generate_summary.py 每日生成），默认隐藏、有数据才显示 -->
   <div class="ai-summary" id="ai-summary" style="display:none">
     <div class="ai-head">
@@ -415,7 +442,9 @@
 
   <div class="quotes quotes-band">
     <div class="zone-head zone-us"><i></i>美国</div>
-    <div class="zone-note">分时线＝美东常规时段（北京时间冬令 22:30–05:00，夏令 21:30–04:00）；盘前/盘后/夜盘只有价格数字实时跳动。收市后显示上一交易日全天走势。</div>
+    <!-- 说明行收短（2026-12-09，冬令/夏令具体时刻挪进悬停提示——开闭市状态
+         一览由页头全球时段条承担，这里只解释「线为什么只在盘中走」） -->
+    <div class="zone-note" title="美东常规时段＝北京时间冬令 22:30–05:00、夏令 21:30–04:00；免 key 分时柱只有常规时段有线。">分时线仅覆盖美东常规时段，盘前/盘后/夜盘只有价格数字实时跳动；收市后显示上一交易日全天走势。</div>
     <!-- 美股六卡 3+3（2026-12-08 晚定稿排法）：上排三张指数卡（纳斯达克100/
          标普500/道琼斯），下排三张对应 ETF 卡（QQQ/VOO/DIA），列内上下配对。
          指数三卡 2026-12-09 起去分时图（应要求：仅承担数字口径；指数与 ETF 当日
@@ -1172,6 +1201,8 @@ function applyData(d) {
   window.__SPARK_PTS = {};
   window.__BAKED_MIN = {};
   window.__BAKED_QUOTE = {};   // 烤库「昨日收盘+全天涨跌」:非开市时段卡片数字的权威口径
+  window.__BAKED_PRE = {};     // 烤库分时线自带的昨收：非开市画上一交易日全天线时的画线基准
+                               //（种子是「最近一天」的结算价，烤库线一落后就不再是线自己的昨收）
   [['spark-ndx', '纳指100', 0], ['spark-spx', '标普500', 0], ['spark-qqq', 'QQQ', 1], ['spark-voo', 'VOO', 1],
    ['spark-dji', '道琼斯', 0], ['spark-dia', 'DIA', 1],
    ['spark-sh', '上证指数', 1], ['spark-cyb', '创业板指', 1],
@@ -1195,6 +1226,7 @@ function applyData(d) {
       window.__BAKED_QUOTE[id] = { price: q.price, change: q.change, pct: q.pct };
     }
     if (m && Array.isArray(m.pts) && m.pts.length >= 2) window.__BAKED_MIN[id] = m.pts;
+    if (m && m.pre != null) window.__BAKED_PRE[id] = m.pre;
   });
   // 上一交易日的收盘口径此刻落卡:非开市时段卡片数字统一以烤库昨收为权威
   //（见 apply 的非开市分流与 __idleRefresh;此时实时还没到或可能是凌晨错快照）
@@ -1344,6 +1376,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
     const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/New_York' }));
     const wd = d.getDay(), t = d.getHours() * 60 + d.getMinutes();
     if (t < 240) return (wd >= 1 && wd <= 5) ? '夜盘' : '收盘';   // 周一~五凌晨=昨夜延续；周六凌晨收市
+    if (wd === 0 && t >= 1200) return '夜盘';                      // 周日 20:00 起即开夜盘（属下一交易日）
     if (wd === 0 || wd === 6) return '收盘';                       // 周日白天 / 周六全天
     if (t >= 1200) return (wd === 5) ? '收盘' : '夜盘';            // 周五 20:00 后无夜盘
     if (t >= 960) return '盘后';
@@ -1912,7 +1945,11 @@ document.querySelectorAll('.chart-block').forEach(block => {
   // 点亮（paintTqFromBaked 自带 150 秒快照防抢跑与开市闸）
   function drawBakedMinute(m) {
     const pts = (window.__BAKED_MIN || {})[m.sparkId];
-    let ref = (window.__SPARK_PRE || {})[m.sparkId];
+    // 烤库线画的是自己：基准优先用这条线自带的昨收（__BAKED_PRE，与线同一行出炉、
+    // 几何上天然同日）——种子（quote 最近结算价）随 2026-12-09 调序是「最近一天」的
+    // 结算价，烤库线一落后就不再是这条线的昨收；线自带 pre 缺位再退种子（老 data.json）
+    let ref = (window.__BAKED_PRE || {})[m.sparkId];
+    if (!isFinite(ref)) ref = (window.__SPARK_PRE || {})[m.sparkId];
     // 量纲体检（与 minutePull 同一把尺）：基准必须落在曲线自身的合理邻域内——
     // 烤库换源过渡期（如旧日线还是指数量纲、新基准已是 ETF 口径）不体检会把
     // y 轴撑爆、整条曲线压成一条直线；弃用基准照常画线，无虚线
@@ -1920,9 +1957,10 @@ document.querySelectorAll('.chart-block').forEach(block => {
       const lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts);
       if (ref < lo * 0.85 || ref > hi * 1.15) ref = null;
     }
-    // 收盘态基准复核（2026-12-09，同 minutePull）：基准与烤库当日涨跌两案打架即判
-    // 基准过期——弃基准（虚线宁缺毋错），颜色由 __SPARK_UP（当日涨跌）接管
-    if (m.us === 1 && isFinite(ref) && pts && pts.length >= 2) {
+    // 基准-涨跌互证（同 minutePull，2026-12-09 起 A 股也做）：基准换成线自带 pre 后，
+    // 烤库行内部一致时两案结构上恒同（线尾=quote.price、基准=price−change）——打架即
+    // 烤库行跨班混线，弃基准（虚线宁缺毋错），颜色由 __SPARK_UP（当日涨跌）接管
+    if (isFinite(ref) && pts && pts.length >= 2) {
       const bq = (window.__BAKED_QUOTE || {})[m.sparkId];
       if (bq && bq.change != null &&
           ((pts[pts.length - 1] >= ref) !== (bq.change >= 0))) ref = null;
@@ -1964,10 +2002,10 @@ document.querySelectorAll('.chart-block').forEach(block => {
         // 画线基准（虚线）：今天的新线优先用数据行自带的 preClose（与曲线同源同日——
         // 快照通道全断时也不会挂错昨收日）；其次 tq 快照刚更新过的昨收；最后才是烤库
         // 基准——东财分时换日滞后期间，烤库自带的昨收是上一交易日的，位置会画错
-        let ref = (act && !m.us && parsed.day === todayStr && isFinite(parsed.pre))
-          ? parsed.pre
-          : (m.__snapPre && m.__snapAt && Date.now() - m.__snapAt < 150000)
-            ? m.__snapPre : (window.__SPARK_PRE || {})[m.sparkId];
+        const sameDayPre = (act && !m.us && parsed.day === todayStr && isFinite(parsed.pre));
+        const snapFresh = !!(m.__snapPre && m.__snapAt && Date.now() - m.__snapAt < 150000);
+        let ref = sameDayPre ? parsed.pre
+          : snapFresh ? m.__snapPre : (window.__SPARK_PRE || {})[m.sparkId];
         const curLen = (window.__SPARK_LEN || {})[m.sparkId] || 0;
         // 量纲体检：昨收必须落在曲线自身的合理邻域内，否则说明基准与曲线不同量纲
         //（如烤库丢分时、曲线走了另一条数据源），弃用基准、照常画线（无虚线），
@@ -1985,6 +2023,25 @@ document.querySelectorAll('.chart-block').forEach(block => {
           const bq = (window.__BAKED_QUOTE || {})[m.sparkId];
           if (bq && bq.change != null &&
               ((pts[pts.length - 1] >= ref) !== (bq.change >= 0))) ref = null;
+        }
+        // 非开市整线态的基准校正（2026-12-09 回归修复：种子改用烤库最近结算价后，盘前
+        // 画上一交易日全天线——美股分时行不带 pre、快照只在盘前补过方向——落到种子=线
+        // 自身收盘价，颜色判定必然打架、又把上涨日线画绿）。判据 pts.length > avail：
+        // 线已走满全天 ⇒ 画的是「成一整天的线」⇔ 烤库分时同日——A 股午休的半日线
+        // （121 不大于 121）不触发，盘后/次日清晨、美股盘前/盘后/收盘都命中。此时基准
+        // 应是那条线自己的昨收 = 烤库分时自带的 pre（__BAKED_PRE）：同日时它本来就与
+        // 烤库当日涨跌同号，方向互证结构上必过；烤库班次一落后，冲突卡被互证拦下、
+        // 退回链条原值（宁可无虚线）。同日 preClose / 新鲜快照已在手时不接手
+        if (!open && pts.length > avail && !sameDayPre && !snapFresh) {
+          const bq = (window.__BAKED_QUOTE || {})[m.sparkId];
+          const bp = (window.__BAKED_PRE || {})[m.sparkId];
+          if (isFinite(bp) && bp !== ref) {
+            const lo2 = Math.min.apply(null, pts), hi2 = Math.max.apply(null, pts);
+            const okScale = bp >= lo2 * 0.85 && bp <= hi2 * 1.15;
+            const okDir = !(bq && bq.change != null &&
+              ((pts[pts.length - 1] >= bp) !== (bq.change >= 0)));
+            if (okScale && okDir) ref = bp;
+          }
         }
         if (pts.length >= 2) {
           // 采用规则：开市照常画；非开市仅当新线比画面更完整，或画面还是上一交易日的
@@ -2437,6 +2494,123 @@ document.querySelectorAll('.chart-block').forEach(block => {
   }
   pull();
   setInterval(pull, SNAP_MS);
+})();
+</script>
+
+<script>
+/* ── 全球时段条（2026-12-09）：页头下 .mstrip 的渲染脚本 ──
+   与上方两套行情插件不共变量、不共节律：坏了药丸集体保持最后一帧，不至于连坐。
+   会话口径与既有判定完全同源（改口径两处同步）：
+   · 美股 = 实时插件 usPhase() 同一逻辑——纽约钟 盘前 04:00–09:30 / 盘中
+     09:30–16:00 / 盘后 16:00–20:00 / 夜盘 20:00–次日 04:00（周五 20:00 后无夜盘，
+     周日 20:00 起开夜盘，跨零点属下一交易日）；
+   · A股 / 港股 = cnOpen()/hkOpen() 同款窗口；日韩台 = 亚太脚本 SESSIONS 同款；
+   · 法定节假日不判断（全站同一脾气：停市只是数字不跳，状态词照常走）。
+   每枚药丸：组点 + 状态徽标（复用 .rt-badge 的开市/延长/收盘三态）+ 开市中的
+   「还剩」时长（美股跨零点的夜盘单独算剩余）+ 美股当前阶段迷你进度条 +
+   当地钟（Intl 按时区现算，跨时区访客看到同一时刻）。30 秒一跳，与行情卡
+   徽标刷新同节律 */
+(function () {
+  const MARKETS = [
+    { name: '美股', city: '纽约', tz: 'America/New_York', dot: '#2563eb', us: 1,
+      tip: '纽约时间：盘前 04:00–09:30 · 盘中 09:30–16:00 · 盘后 16:00–20:00 · 夜盘 20:00–次日 04:00' },
+    { name: 'A股', city: '北京', tz: 'Asia/Shanghai', dot: '#dc2626', blocks: [[570, 690], [780, 900]],
+      tip: '北京时间 09:30–11:30 · 13:00–15:00' },
+    { name: '港股', city: '香港', tz: 'Asia/Hong_Kong', dot: '#dc2626', blocks: [[570, 720], [780, 960]],
+      tip: '香港时间 09:30–12:00 · 13:00–16:00' },
+    { name: '台北', city: '台北', tz: 'Asia/Taipei', dot: '#dc2626', blocks: [[540, 810]],
+      tip: '台北时间 09:00–13:30' },
+    { name: '首尔', city: '首尔', tz: 'Asia/Seoul', dot: '#7c3aed', blocks: [[540, 930]],
+      tip: '首尔时间 09:00–15:30' },
+    { name: '东京', city: '东京', tz: 'Asia/Tokyo', dot: '#7c3aed', blocks: [[540, 690], [750, 930]],
+      tip: '东京时间 09:00–11:30 · 12:30–15:30' },
+  ];
+  const box = document.getElementById('market-strip');
+  if (!box) return;
+  const WD = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  /* 当地钟三件套：星期（0-6）、当日分钟（0-1439）。句柄缓存，老浏览器无
+     timeZone 支持时抛错由 paint 兜住——药丸退化为只显市场名 */
+  const fmts = {};
+  function local(tz) {
+    const F = fmts[tz] || (fmts[tz] = new Intl.DateTimeFormat('en-US', { timeZone: tz,
+      hourCycle: 'h23', hour: '2-digit', minute: '2-digit', weekday: 'short' }));
+    const p = {};
+    F.formatToParts(new Date()).forEach(x => { p[x.type] = x.value; });
+    return { wd: p.weekday in WD ? WD[p.weekday] : 1,
+      t: (+p.hour || 0) * 60 + (+p.minute || 0) };
+  }
+  /* 当前状态：{ st, t=当地分钟(画钟用), rem=本段还剩的分钟数, pct=本段进度 0~1 }。
+     美股夜盘跨零点——20:00 起 elapsed=t−1200，凌晨（周一~五）elapsed=t+240，总长 480 分钟 */
+  function stateOf(mk) {
+    const l = local(mk.tz);
+    const out = _phaseOf(mk, l);
+    out.t = l.t;
+    return out;
+  }
+  function _phaseOf(mk, l) {
+    if (mk.us) {
+      const { wd, t } = l;
+      if (t < 240 && wd >= 1 && wd <= 5) return { st: '夜盘', rem: 240 - t, pct: (t + 240) / 480 };
+      if (wd === 0 && t >= 1200) return { st: '夜盘', rem: 1680 - t, pct: (t - 1200) / 480 };
+      if (wd === 0 || wd === 6) return { st: '收盘' };
+      if (t >= 1200) {
+        if (wd !== 5) return { st: '夜盘', rem: 1680 - t, pct: (t - 1200) / 480 };
+      } else if (t >= 960) return { st: '盘后', rem: 1200 - t, pct: (t - 960) / 240 };
+      else if (t >= 570) return { st: '盘中', rem: 960 - t, pct: (t - 570) / 390 };
+      else return { st: '盘前', rem: 570 - t, pct: (t - 240) / 330 };
+      return { st: '收盘' };
+    }
+    if (l.wd === 0 || l.wd === 6) return { st: '收盘' };
+    const bl = mk.blocks;
+    for (let i = 0; i < bl.length; i++) {
+      if (l.t >= bl[i][0] && l.t < bl[i][1])
+        return { st: '实时', rem: bl[i][1] - l.t, pct: (l.t - bl[i][0]) / (bl[i][1] - bl[i][0]) };
+      if (i + 1 < bl.length && l.t >= bl[i][1] && l.t < bl[i + 1][0]) return { st: '午休' };
+    }
+    return { st: '收盘' };
+  }
+  /* 「还剩 X时Y分」：整时不带零头，一小时内只报分 */
+  const remTxt = r => {
+    const h = Math.floor(r / 60), m = r % 60;
+    if (!h) return m + '分';
+    return m ? h + '时' + m + '分' : h + '时';
+  };
+  const p2 = n => ('0' + n).slice(-2);
+  const chips = MARKETS.map(mk => {
+    const el = document.createElement('div');
+    el.className = 'mchip';
+    el.title = mk.tip;
+    el.innerHTML = '<i class="mstrip-dot" style="background:' + mk.dot + '"></i>' +
+      '<span class="mstrip-name">' + mk.name + '</span>' +
+      '<span class="rt-badge"></span>' +
+      '<span class="mstrip-aux"></span>' +
+      (mk.us ? '<i class="mstrip-bar"><i></i></i>' : '') +
+      '<span class="mstrip-clock"></span>';
+    box.appendChild(el);
+    return { mk, el, badge: el.querySelector('.rt-badge'), aux: el.querySelector('.mstrip-aux'),
+      bar: el.querySelector('.mstrip-bar'), fill: el.querySelector('.mstrip-bar i'),
+      clock: el.querySelector('.mstrip-clock') };
+  });
+  function paint() {
+    chips.forEach(c => {
+      let s;
+      try { s = stateOf(c.mk); } catch (e) { s = null; }
+      if (!s) { c.clock.textContent = c.mk.city + ' --:--'; return; }
+      if (s.st === '实时' || s.st === '盘中') { c.badge.textContent = '实时'; c.badge.className = 'rt-badge open'; }
+      else if (s.st === '午休' || s.st === '收盘') { c.badge.textContent = s.st; c.badge.className = 'rt-badge closed'; }
+      else { c.badge.textContent = s.st; c.badge.className = 'rt-badge ext'; }
+      if (s.rem > 0) {
+        c.aux.textContent = '剩 ' + remTxt(s.rem);
+        if (c.bar) { c.bar.style.display = ''; c.fill.style.width = (s.pct * 100).toFixed(2) + '%'; }
+      } else {
+        c.aux.textContent = '';
+        if (c.bar) c.bar.style.display = 'none';
+      }
+      c.clock.textContent = c.mk.city + ' ' + p2(s.t / 60 | 0) + ':' + p2(s.t % 60);
+    });
+  }
+  paint();
+  setInterval(paint, 30000);
 })();
 </script>
 </body>
