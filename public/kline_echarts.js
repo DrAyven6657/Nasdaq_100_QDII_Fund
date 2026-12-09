@@ -27,6 +27,29 @@
   const MA = { ma5: { n: 5, color: '#f59e0b' }, ma20: { n: 20, color: '#7c3aed' }, ma50: { n: 50, color: '#db2777' }, ma200: { n: 200, color: '#0d9488' } };
   const UP = '#dc2626', DOWN = '#16a34a';
 
+  /* 亮暗双色板：跟随 html.dark 类取值；主题切换后各图按新板 setOption 重画。
+     浅色值即历史用色；暗色只提轴/网格/滑杆与蜡烛的明度，红涨绿跌色相不变 */
+  function palette() {
+    const dark = document.documentElement.classList.contains('dark');
+    return dark ? {
+      axisLine: '#2c3a55', label: '#94a3b8', split: 'rgba(148,163,184,.14)',
+      candleUp: '#ef4444', candleDown: '#4ade80',
+      upVol: 'rgba(248,113,113,.45)', downVol: 'rgba(74,222,128,.40)',
+      zoomBorder: '#2c3a55', zoomFiller: 'rgba(96,165,250,.12)',
+      zoomText: '#94a3b8', zoomHandle: '#60a5fa',
+      zoomBgLine: '#3d4d6d', zoomBgArea: 'rgba(148,163,184,.12)',
+      zoomSelLine: '#60a5fa', zoomSelArea: 'rgba(96,165,250,.18)',
+    } : {
+      axisLine: '#e5e7eb', label: '#9ca3af', split: '#f1f2f4',
+      candleUp: UP, candleDown: DOWN,
+      upVol: 'rgba(220,38,38,.5)', downVol: 'rgba(22,163,74,.5)',
+      zoomBorder: '#e5e7eb', zoomFiller: 'rgba(37,99,235,.07)',
+      zoomText: '#9ca3af', zoomHandle: '#2563eb',
+      zoomBgLine: '#d1d5db', zoomBgArea: 'rgba(209,213,219,.25)',
+      zoomSelLine: '#2563eb', zoomSelArea: 'rgba(37,99,235,.12)',
+    };
+  }
+
   const states = {};
 
   function fmtNum(v, d) { return v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); }
@@ -131,9 +154,10 @@
 
   function makeOption(st, bd) {
     const rows = bd.data, ma = bd.ma;
+    const P = palette();
     const dates = rows.map(r => r.d);
     const candles = rows.map(r => [r.o, r.c, r.l, r.h]);
-    const volData = rows.map(r => ({ value: r.v, itemStyle: { color: r.c >= r.o ? 'rgba(220,38,38,.5)' : 'rgba(22,163,74,.5)' } }));
+    const volData = rows.map(r => ({ value: r.v, itemStyle: { color: r.c >= r.o ? P.upVol : P.downVol } }));
     const maSeries = Object.keys(MA).map(k => ({
       name: k.toUpperCase(), type: 'line', xAxisIndex: 0, yAxisIndex: 0,
       data: ma[k], symbol: 'none', silent: true, connectNulls: false,
@@ -174,32 +198,32 @@
       axisPointer: { link: [{ xAxisIndex: 'all' }] },
       xAxis: [
         { type: 'category', data: dates, gridIndex: 0, boundaryGap: true,
-          axisLine: { lineStyle: { color: '#e5e7eb' } }, axisTick: { show: false },
+          axisLine: { lineStyle: { color: P.axisLine } }, axisTick: { show: false },
           axisLabel: { show: false }, splitLine: { show: false } },
         { type: 'category', data: dates, gridIndex: 1, boundaryGap: true,
-          axisLine: { lineStyle: { color: '#e5e7eb' } }, axisTick: { show: false },
-          axisLabel: { color: '#9ca3af', fontSize: 10 }, splitLine: { show: false } },
+          axisLine: { lineStyle: { color: P.axisLine } }, axisTick: { show: false },
+          axisLabel: { color: P.label, fontSize: 10 }, splitLine: { show: false } },
       ],
       yAxis: [
         { scale: true, gridIndex: 0, position: 'right',
-          splitLine: { lineStyle: { color: '#f1f2f4' } },
-          axisLabel: { color: '#9ca3af', fontSize: 10, formatter: v => fmtNum(v, v >= 1000 ? 0 : 2) } },
+          splitLine: { lineStyle: { color: P.split } },
+          axisLabel: { color: P.label, fontSize: 10, formatter: v => fmtNum(v, v >= 1000 ? 0 : 2) } },
         { scale: true, gridIndex: 1, position: 'right', splitNumber: 2,
           splitLine: { show: false },
-          axisLabel: { color: '#9ca3af', fontSize: 10, formatter: fmtVol } },
+          axisLabel: { color: P.label, fontSize: 10, formatter: fmtVol } },
       ],
       dataZoom: [
         { type: 'inside', xAxisIndex: [0, 1], start: 0, end: 100, zoomOnMouseWheel: true },
         { type: 'slider', xAxisIndex: [0, 1], start: 0, end: 100, height: 18, bottom: 4,
-          borderColor: '#e5e7eb', fillerColor: 'rgba(37,99,235,.07)',
-          handleStyle: { color: '#2563eb' }, moveHandleSize: 5,
-          textStyle: { color: '#9ca3af', fontSize: 10 },
-          dataBackground: { lineStyle: { color: '#d1d5db' }, areaStyle: { color: 'rgba(209,213,219,.25)' } },
-          selectedDataBackground: { lineStyle: { color: '#2563eb' }, areaStyle: { color: 'rgba(37,99,235,.12)' } } },
+          borderColor: P.zoomBorder, fillerColor: P.zoomFiller,
+          handleStyle: { color: P.zoomHandle }, moveHandleSize: 5,
+          textStyle: { color: P.zoomText, fontSize: 10 },
+          dataBackground: { lineStyle: { color: P.zoomBgLine }, areaStyle: { color: P.zoomBgArea } },
+          selectedDataBackground: { lineStyle: { color: P.zoomSelLine }, areaStyle: { color: P.zoomSelArea } } },
       ],
       series: [
         { name: '日K', type: 'candlestick', xAxisIndex: 0, yAxisIndex: 0, data: candles, barMaxWidth: 22,
-          itemStyle: { color: UP, color0: DOWN, borderColor: UP, borderColor0: DOWN } },
+          itemStyle: { color: P.candleUp, color0: P.candleDown, borderColor: P.candleUp, borderColor0: P.candleDown } },
         ...maSeries,
         { name: '成交量', type: 'bar', xAxisIndex: 1, yAxisIndex: 1, data: volData, barMaxWidth: 22 },
       ],
@@ -270,6 +294,14 @@
   }
 
   window.addEventListener('resize', resizeAll);
+  /* 亮暗切换后用新色板整表重画；容器此刻不可见的，render 记 dirty、
+     等 resizeAll() 补建——与首屏懒建同一套脾气 */
+  window.addEventListener('themechange', function () {
+    Object.keys(states).forEach(function (idx) {
+      const st = states[idx];
+      if (st.chart || st.dirty) render(idx);
+    });
+  });
 
   window.KLINE_ECHARTS = { init, render, resizeAll, RANGES, DEFAULT_RANGE };
 })();

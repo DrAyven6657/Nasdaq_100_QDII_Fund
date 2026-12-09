@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""抓取纳指100/标普500/上证指数 全部日K数据，输出 kline_data.js（供 index.html / kline.html 加载）。
+"""抓取纳指100/标普500/道琼斯/上证指数 全部日K数据，输出 kline_data.js（供 index.html / kline.html 加载）。
 另抓取定投模拟用场外基金（dca.html）的全部历史净值，合成分红再投的复权净值写入同一文件。
 
 用法：python kline_data.py   （scrape.py 每日运行时也会自动调用本模块）
@@ -68,6 +68,10 @@ SYMBOLS = {
     #   Economics（"an all time high of 9385.59 in June of 2026"）、韩经网（52주 최고
     #   9,385.59）、百度百科三路独立取证，证认是真实历史行情（6 月见顶回落），东财并未脏；
     #   Worker v3.3 的 vendor=yahoo 路由即彼时留的备用通道。）
+    # 道琼斯同走东财海外指数市场号（经 Worker /kline 代取）：
+    # 100.DJIA = 道琼斯工业平均指数本体（1990-04-25 起，2026-12-09 实测 9230 根，
+    # 与标普500 同源同链路）；新浪美股 .dji（2004 年起）为备用源，未启用。
+    "道琼斯": ("eastmoney", "100.DJIA"),
     "恒生科技": ("eastmoney", "124.HSTECH"),
 }
 # 纳指100 拼接前缀 ETF：东财 105.QQQ 已持续 520（2026-11 起），改用新浪 qqq 原始价
@@ -461,6 +465,14 @@ def build():
         print("  [兜底] 纳指100 抓取失败，沿用旧的指数日K")
     else:
         out["纳指100"] = []
+
+    # ---- 道琼斯：东财全量真实指数（1990-04 起，与标普500 同源）；抓取失败沿用旧数据 ----
+    dji = fetch_kline(*SYMBOLS["道琼斯"])
+    if not dji and old and old.get("道琼斯"):
+        dji = old["道琼斯"]
+        print("  [兜底] 道琼斯 抓取失败，沿用旧的指数日K")
+    out["道琼斯"] = dji
+    time.sleep(0.3)
 
     # ---- 上证指数：新浪全量真实指数（1990-12 起）；抓取失败沿用旧数据 ----
     sse = fetch_kline(*SYMBOLS["上证指数"])
