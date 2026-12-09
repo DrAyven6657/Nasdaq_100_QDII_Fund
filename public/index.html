@@ -206,6 +206,8 @@
   /* 道琼斯 线/ETF 上行下行配对同色（琥珀深），与另两列对仗 */
   .quote-dot.dji, .quote-dot.dia { background: #b45309; }
   .quote-price { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; color: var(--strong); }
+  /* 价格尾部的货币符（$/￥，见 paintQuote）：小一号弱化，不与数字抢视觉 */
+  .quote-price .cur { font-size: 14px; font-weight: 600; font-style: normal; margin-left: 1px; }
   .quote-change { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 1px;
     display: flex; align-items: center; }   /* 美股卡的美东钟挂涨跌行右端（margin-left:auto） */
   .quote-change.up { color: var(--up); }
@@ -280,6 +282,42 @@
     padding: 5px 14px; border-radius: 16px; font-size: 13px; font-weight: 600;
     text-decoration: none; transition: all .15s; display: inline-block; }
   .dca-btn:hover { filter: brightness(1.18); }
+  /* ── 纳指100 前10大持仓卡（2026-12-09 教育）：QQQ 实仓口径，数据由烤库写入
+     data.js 的 qqq_holdings 块，缺数据整卡保持隐藏（同 AI 摘要脾气）。
+     宽屏名单双列（1-5 左列、6-10 右列）压高度，≤720px 退单列 ── */
+  .qh { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 14px 18px 11px; margin: 16px 0 0; }
+  .qh-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .qh-title { font-size: 15px; font-weight: 700; color: var(--strong); }
+  .qh-src { flex: none; font-size: 11px; color: var(--muted); border: 1px solid var(--border);
+    border-radius: 9px; padding: 2px 9px; white-space: nowrap; }
+  .qh-pano { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden;
+    background: var(--border-soft); margin-top: 10px; }
+  .qh-pano i { display: block; height: 100%; }
+  .qh-pano i.rest { flex: 1 1 auto; background: #cbd5e1; }
+  html.dark .qh-pano i.rest { background: #35435e; }
+  .qh-cap { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 5px; }
+  .qh-cap b { color: var(--accent); font-weight: 600; }
+  html.dark .qh-cap b { color: #60a5fa; }
+  .qh-grid { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: column;
+    grid-template-rows: repeat(5, auto); column-gap: 30px; row-gap: 1px; margin-top: 8px; }
+  .qh-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 3px 0; }
+  .qh-rk { flex: none; width: 16px; text-align: center; color: var(--muted); font-size: 11px; }
+  .qh-nm { flex: none; width: 168px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    font-weight: 600; color: var(--strong); }
+  .qh-nm em { font-style: normal; font-weight: 500; font-size: 11px; color: var(--muted); margin-left: 5px; }
+  .qh-bar { flex: 1 1 auto; height: 8px; border-radius: 4px; background: var(--border-soft);
+    overflow: hidden; min-width: 40px; }
+  html.dark .qh-bar { background: rgba(148,163,184,.12); }
+  .qh-bar i { display: block; height: 100%; border-radius: 4px;
+    background: linear-gradient(90deg, #3b82f6, #1d4ed8); }
+  html.dark .qh-bar i { background: linear-gradient(90deg, #60a5fa, #2563eb); }
+  .qh-wt { flex: none; width: 52px; text-align: right; font-weight: 700; font-size: 12.5px;
+    font-variant-numeric: tabular-nums; color: var(--strong); }
+  @media (max-width: 720px) {
+    .qh-grid { grid-template-columns: 1fr; grid-auto-flow: row; grid-template-rows: none; }
+    .qh-nm { width: 120px; }
+  }
 </style>
 </head>
 <body>
@@ -482,6 +520,26 @@
     </div>
   </div>
 
+  <!-- 纳指100 前10大持仓卡（2026-12-09 教育）：QQQ 实仓口径（Invesco 每日披露，
+       经 stockanalysis 转载），由烤库写入 data.js 的 qqq_holdings 块——只在北京
+       时间 06:00 班抓一次，T-1 持仓日。默认 hidden：data.js 还没有该块时整卡
+       不出现，首轮烤库后自动现身；渲染脚本在文件末尾、AI 摘要脚本之后。
+       宽屏名单双列（1-5 左列、6-10 右列）压高度，≤720px 退单列。 -->
+  <section class="qh" id="qqq-holdings" hidden>
+    <div class="qh-head">
+      <div>
+        <div class="qh-title">纳指100前10大持仓</div>
+      </div>
+      <span class="qh-src" id="qh-src"></span>
+    </div>
+    <div class="qh-pano" id="qh-pano"></div>
+    <div class="qh-cap">
+      <span>◀ 前 10 大持仓合计 <b id="qh-sum"></b></span>
+      <span>其余持仓与现金缓冲 <b id="qh-rest"></b> ▶</span>
+    </div>
+    <div class="qh-grid" id="qh-grid"></div>
+  </section>
+
   <div class="toolbar">
     <span class="grp">
       <span class="lbl">指数</span>
@@ -643,6 +701,45 @@
   document.getElementById('ai-summary-caution').textContent = s.caution || 'AI 生成，仅供参考';
   document.getElementById('ai-summary-time').textContent = s.updated ? ('生成于 ' + s.updated) : '';
   card.style.display = '';
+})();
+</script>
+<script>
+/* 前10大持仓卡渲染：读 data.js 的 qqq_holdings（烤库 06:00 班写入，QQQ 实仓 T-1）。
+   中文名走映射表，映射表没有的新面孔自动回退英文名——前十大换公司不空白。
+   名称进 title 属性前先转义（数据是外站抓来的，不信任）。任何异常整卡保持隐藏。 */
+(function () {
+  try {
+    const box = (window.FUND_DATA || {}).qqq_holdings;
+    const el = document.getElementById('qqq-holdings');
+    if (!el || !box || !Array.isArray(box.rows)) return;
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
+      c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const CN = { AAPL: '苹果', MSFT: '微软', NVDA: '英伟达', AMZN: '亚马逊', MU: '美光',
+      TSLA: '特斯拉', AMD: '超微半导体', META: 'Meta', WMT: '沃尔玛', GOOGL: '谷歌-A',
+      GOOG: '谷歌-C', AVGO: '博通', SPCX: 'SpaceX', ASML: '阿斯麦', COST: '好市多',
+      NFLX: '奈飞', CSCO: '思科', PLTR: 'Palantir', INTC: '英特尔' };
+    const top = box.rows.filter(r => r && r.tk && typeof r.w === 'number' &&
+      isFinite(r.w) && r.w > 0 && r.w < 100).slice(0, 10);
+    if (top.length < 10) return;
+    const max = top[0].w || 1;
+    const OP = ['.95', '.85', '.75', '.66', '.58', '.52', '.46', '.42', '.38', '.34'];
+    document.getElementById('qh-pano').innerHTML = top.map((r, i) =>
+      `<i style="width:${r.w}%;opacity:${OP[i] || '.4'}" title="${esc(r.tk)} ${r.w.toFixed(2)}%"></i>`
+    ).join('') + '<i class="rest" title="其余持仓与现金缓冲"></i>';
+    document.getElementById('qh-grid').innerHTML = top.map((r, i) => {
+      const nm = CN[r.tk] || r.nm || r.tk;
+      return `<div class="qh-row"><span class="qh-rk">${i + 1}</span>` +
+        `<span class="qh-nm" title="${esc(r.nm || r.tk)}">${esc(nm)}<em>${esc(r.tk)}</em></span>` +
+        `<span class="qh-bar"><i style="width:${(r.w / max * 100).toFixed(1)}%"></i></span>` +
+        `<span class="qh-wt">${r.w.toFixed(2)}%</span></div>`;
+    }).join('');
+    const sum = top.reduce((s, r) => s + r.w, 0);
+    document.getElementById('qh-sum').textContent = sum.toFixed(1) + '%';
+    document.getElementById('qh-rest').textContent = Math.max(0, 100 - sum).toFixed(1) + '%';
+    document.getElementById('qh-src').textContent =
+      'QQQ 实仓持仓 · Invesco · 截至 ' + (box.updated || '');
+    el.hidden = false;
+  } catch (e) { /* 数据形态异常：整卡保持 hidden，不拦页面其余脚本 */ }
 })();
 </script>
 <script>
@@ -1023,12 +1120,14 @@ if (window.FUND_DATA) {
   });
 }
 
-// 纳指100 拼接口径说明（接缝信息由 kline_data.js 的 KLINE_SPLICE_META 提供）
+// 纳指100 拼接口径说明（接缝信息由 kline_data.js 的 KLINE_SPLICE_META 提供；
+// 起点 prefix.start=数据源能给 QQQ 的最早一天，图已从中画起、再往前无免费数据）
 (function () {
   const m = window.KLINE_SPLICE_META;
   const el = document.getElementById('kline-note');
   if (el && m && m.prefix) {
-    el.textContent = '纳斯达克100：' + m.prefix.end + ' 前为 QQQ 复权价折算拼接，仅作趋势参考';
+    el.textContent = '纳斯达克100：' + m.prefix.end + ' 前为 QQQ 复权价折算拼接，' +
+      '图上自 ' + m.prefix.start + ' 画起——已是数据源能提供的最早数据，仅作趋势参考';
   }
 })();
 
@@ -1087,12 +1186,12 @@ document.querySelectorAll('.chart-block').forEach(block => {
     // 指数三卡 2026-12-09 起去分时图（应要求）：只承担数字口径，分时由对应 ETF 卡
     // 承担——无 spark 元素，minutePull 的第一道闸对它们静默返回，一根请求都不发
     { code: 'gb_ndx', us: 1, mkt: 'us', priceId: 'price-ndx', changeId: 'change-ndx' },   // 纳斯达克100（数字=指数口径）
-    { code: 'gb_qqq', us: 1, mkt: 'us', etf24: 1, spk: 'QQQ', priceId: 'price-qqq', changeId: 'change-qqq', sparkId: 'spark-qqq' },   // QQQ 纳指100ETF（23 小时四段徽标，分时=自家 CNBC 柱）
-    { code: 'gb_voo', us: 1, mkt: 'us', etf24: 1, spk: 'VOO', priceId: 'price-voo', changeId: 'change-voo', sparkId: 'spark-voo' },   // VOO 标普500ETF
+    { code: 'gb_qqq', us: 1, mkt: 'us', etf24: 1, spk: 'QQQ', cur: '$', priceId: 'price-qqq', changeId: 'change-qqq', sparkId: 'spark-qqq' },   // QQQ 纳指100ETF（23 小时四段徽标，分时=自家 CNBC 柱）
+    { code: 'gb_voo', us: 1, mkt: 'us', etf24: 1, spk: 'VOO', cur: '$', priceId: 'price-voo', changeId: 'change-voo', sparkId: 'spark-voo' },   // VOO 标普500ETF
     { code: 'gb_inx', us: 1, mkt: 'us', priceId: 'price-spx', changeId: 'change-spx' },   // 标普500（数字=指数口径）
     // 道琼斯/DIA（2026-12-08 晚新增，美国组 3+3 满排、指数上 ETF 下的配对列）：
     { code: 'gb_dji', us: 1, mkt: 'us', priceId: 'price-dji', changeId: 'change-dji' },   // 道琼斯（数字=指数口径）
-    { code: 'gb_dia', us: 1, mkt: 'us', etf24: 1, spk: 'DIA', priceId: 'price-dia', changeId: 'change-dia', sparkId: 'spark-dia' },   // DIA 道指ETF（23 小时四段，与 QQQ/VOO 同玩法）
+    { code: 'gb_dia', us: 1, mkt: 'us', etf24: 1, spk: 'DIA', cur: '$', priceId: 'price-dia', changeId: 'change-dia', sparkId: 'spark-dia' },   // DIA 道指ETF（23 小时四段，与 QQQ/VOO 同玩法）
     // A 股分时主源=腾讯分钟线（经 Worker /tminute，实测最稳），东财 trends2 经 CF 兜底；
     // 东财通道间歇性 520：页面每 120 秒轮询自动补帧，失败保留上一帧
     { code: 'sh000001', secid: '1.000001',   us: 0, livePre: 1, tcode: 'sh000001', priceId: 'price-sh',  changeId: 'change-sh',  sparkId: 'spark-sh' },    // 上证指数
@@ -1106,7 +1205,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
     // 时段/槽位/换日体检全部按 mkt 缺省的 A 股口径。原「红利低波」（中证 H30269）
     // 2026-12-03 改换——该指数在新浪/腾讯都无 5 秒级快照码，只能走 60 秒 tq 特批，
     // 而 ETF 是全场标准通道；且 ETF 点位与定投基金日常口径更贴近
-    { code: 'sh515450', secid: '1.515450', us: 0, livePre: 1, etf: 1, tcode: 'sh515450', priceId: 'price-dv', changeId: 'change-dv', sparkId: 'spark-dv' },      // 南方红利低波50
+    { code: 'sh515450', secid: '1.515450', us: 0, livePre: 1, etf: 1, cur: '￥', tcode: 'sh515450', priceId: 'price-dv', changeId: 'change-dv', sparkId: 'spark-dv' },      // 南方红利低波50
   ];
   // 新浪美股 gb_ 字段：0名称 1最新价 2涨跌幅% 3报价时间(北京) 4涨跌额 5开 6高 7低
   // 新浪A股字段：0名称 1今开 2昨收 3最新价 … 30日期 31时间(北京)
@@ -1432,7 +1531,11 @@ document.querySelectorAll('.chart-block').forEach(block => {
     const cls = pct > 0 ? 'up' : (pct < 0 ? 'down' : 'flat');
     // 分时线红绿记号：以报价涨跌额符号为准（与价格栏同源同笔），画线 drawSpark 读取
     (window.__SPARK_UP = window.__SPARK_UP || {})[m.sparkId] = chg >= 0;
-    priceEl.textContent = price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    // 价格尾部货币符：仅美元 ETF 卡（$/QQQ/VOO/DIA）与人民币 ETF 点位卡（￥/红利低波）带，
+    // 指数卡与 A 股指数不带（点数无量纲）；烤库兜底 paintQuote 也走同一出口，口径唯一。
+    // 符号包 <i class="cur"> 缩小一号（纯 textContent 拼不出小字），cur 是页面写死的常量无注入面
+    priceEl.innerHTML = price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) +
+      (m.cur ? '<i class="cur">' + m.cur + '</i>' : '');
     priceEl.className = 'quote-price';        // 点数固定黑色，不随涨跌变色
     changeEl.textContent = (chg > 0 ? '+' : '') + chg.toFixed(2) + '　' + (pct > 0 ? '+' : '') + pct.toFixed(2) + '%';
     changeEl.className = 'quote-change ' + cls;   // 涨跌额/涨跌幅保持红涨绿跌
