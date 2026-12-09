@@ -4,7 +4,16 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f5f6f8">
-<title>纳指100 / 标普500 日K线</title>
+<title>纳指100 / 标普500 / 道琼斯 日K线</title>
+<script>
+/* 亮暗皮肤引导：先读记忆，其次跟系统偏好。类名要在首帧前落位，避免闪白/闪黑 */
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('theme'); } catch (e) {}
+  if (!t && window.matchMedia) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (t === 'dark') document.documentElement.classList.add('dark');
+})();
+</script>
 <script>
 /* echarts 组件库本地缓存：页面加载过一次后存入 localStorage，之后访客秒开。
    升级 echarts.min.js 时请同步把 KEY 里的版本号改一下，旧缓存自动失效。 */
@@ -36,6 +45,14 @@
     --muted: #6b7280; --up: #dc2626; --down: #16a34a;
     --ma5: #f59e0b; --ma20: #7c3aed; --ma50: #db2777; --ma200: #0d9488;
   }
+  /* 暗色：与 index.html 同一套变量值；图表配色在 kline_echarts.js 里跟主题走 */
+  html.dark {
+    color-scheme: dark;
+    --bg: #0b1220; --card: #111a2b; --card-2: #18233a;
+    --border: #243044; --border-soft: #1c2739; --text: #e2e8f0;
+    --muted: #8fa1b8; --up: #f87171; --down: #4ade80;
+    scrollbar-color: #35435e transparent;
+  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scrollbar-color: #cbd5e1 transparent; }
   body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
@@ -51,13 +68,20 @@
   .chart-price.up { color: var(--up); } .chart-price.down { color: var(--down); }
   .chart-chg { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .chart-chg.up { color: var(--up); } .chart-chg.down { color: var(--down); }
+  /* 页头：图块标题行 + 亮暗开关（与 index.html 同款小圆钮） */
+  header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  /* 亮暗开关小药丸：文字写明去向（按下后进入的模式） */
+  .theme-btn { height: 34px; border-radius: 16px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer;
+    padding: 0 12px; flex: none; transition: border-color .15s; }
+  .theme-btn:hover { border-color: #3b82f6; }
   .legend { display: inline-flex; gap: 12px; font-size: 12px; color: var(--muted); margin-left: auto; }
   .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
   .range { display: inline-flex; gap: 4px; flex-wrap: wrap; }
-  .range button { border: 1px solid var(--border); background: #fff; color: var(--muted);
+  .range button { border: 1px solid var(--border); background: var(--card); color: var(--muted);
     padding: 2px 9px; border-radius: 6px; cursor: pointer; font-size: 12px; transition: all .15s; }
   .range button:hover { border-color: var(--accent, #1d4ed8); color: var(--accent, #1d4ed8); }
-  .range button.active { background: var(--text); color: #fff; border-color: var(--text); font-weight: 600; }
+  .range button.active { background: var(--text); color: var(--card); border-color: var(--text); font-weight: 600; }
   a:focus-visible, button:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
   .chart-wrap { height: 480px; }
   .chart-sub { font-size: 12px; color: var(--muted); margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
@@ -69,8 +93,11 @@
 <body>
 <div class="container">
   <header>
-    <h1>纳指100 / 标普500 日K线</h1>
-    <div class="sub">数据源：东方财富（US 指数日K） · 红涨绿跌 · 悬停看开高低收 · 滚轮 / 底部滑杆拖拽缩放<span id="splice-note"></span></div>
+    <div>
+      <h1>纳指100 / 标普500 / 道琼斯 日K线</h1>
+      <div class="sub">数据源：东方财富（US 指数日K） · 红涨绿跌 · 悬停看开高低收 · 滚轮 / 底部滑杆拖拽缩放<span id="splice-note"></span></div>
+    </div>
+    <button class="theme-btn" id="theme-btn" type="button">🌙 暗色</button>
   </header>
 
   <div class="chart-block" data-idx="纳指100">
@@ -107,6 +134,23 @@
     <div class="chart-wrap" id="wrap-标普500"></div>
   </div>
 
+  <div class="chart-block" data-idx="道琼斯">
+    <div class="chart-head">
+      <span class="chart-title">道琼斯</span>
+      <span class="chart-price" id="price-道琼斯">—</span>
+      <span class="chart-chg" id="chg-道琼斯">—</span>
+      <span class="legend">
+        <span><i style="background:var(--ma5)"></i>MA5 <b id="ma5-道琼斯">—</b></span>
+        <span><i style="background:var(--ma20)"></i>MA20 <b id="ma20-道琼斯">—</b></span>
+        <span><i style="background:var(--ma50)"></i>MA50 <b id="ma50-道琼斯">—</b></span>
+        <span><i style="background:var(--ma200)"></i>MA200 <b id="ma200-道琼斯">—</b></span>
+      </span>
+      <span class="range" id="range-道琼斯"></span>
+    </div>
+    <div class="chart-sub" id="info-道琼斯"></div>
+    <div class="chart-wrap" id="wrap-道琼斯"></div>
+  </div>
+
   <footer>日K数据由 kline_data.py 生成（kline_data.js），双击本页需先运行该脚本刷新数据</footer>
 </div>
 
@@ -122,7 +166,7 @@
     el.textContent = ' · 纳斯达克100：' + m.prefix.end + ' 前为 QQQ 价格折算拼接，仅作趋势参考';
   }
 })();
-['纳指100', '标普500'].forEach(function (idx) {
+['纳指100', '标普500', '道琼斯'].forEach(function (idx) {
   window.KLINE_ECHARTS.init({
     idx: idx,
     elId: 'wrap-' + idx,
@@ -133,6 +177,27 @@
     rangeBoxId: 'range-' + idx,
   });
 });
+</script>
+<script>
+/* 亮暗开关：记忆写回 localStorage；kline_echarts.js 监听 themechange 自行重画 */
+(function () {
+  var btn = document.getElementById('theme-btn');
+  if (!btn) return;
+  var META = document.querySelector('meta[name="theme-color"]');
+  var paint = function () {
+    var dark = document.documentElement.classList.contains('dark');
+    btn.textContent = dark ? '☀️ 亮色' : '🌙 暗色';
+    btn.title = dark ? '点此切回亮色' : '点此进入暗色';
+    if (META) META.setAttribute('content', dark ? '#0b1220' : '#f5f6f8');
+  };
+  paint();
+  btn.addEventListener('click', function () {
+    var dark = document.documentElement.classList.toggle('dark');
+    try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
+    paint();
+    window.dispatchEvent(new Event('themechange'));
+  });
+})();
 </script>
 </body>
 </html>

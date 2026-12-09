@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f5f6f8">
 <title>行情监控 · 场外额度监控</title>
+<script>
+/* 亮暗皮肤引导：先读记忆，其次跟系统偏好。类名要在首帧前落位，避免闪白/闪黑 */
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('theme'); } catch (e) {}
+  if (!t && window.matchMedia) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (t === 'dark') document.documentElement.classList.add('dark');
+})();
+</script>
 <style>
   :root {
     color-scheme: light;
@@ -14,7 +23,48 @@
     --idx100: #2563eb; --idx500: #ea580c; --idxtech: #7c3aed; --idxsse: #0d9488; --idxcyb: #f59e0b;
     --idxhk: #db2777; --idxdv: #0891b2;
     --accent: #1d4ed8; --accent-soft: #3b82f6;
+    --strong: #111827;
   }
+  /* ── 暗色皮肤（2026-12-09）────────────────────────────
+     原则：色相一律不动（红涨绿跌、地区蓝红紫全保留），只换明度面。
+     基本盘 = 换这排变量；下面的 html.dark 覆盖只管写死浅底的少数
+     组件（提示条 / AI 摘要 / 表头 / 分组行 / 标签 / 收益条），改动面刻意收窄 */
+  html.dark {
+    color-scheme: dark;
+    --bg: #0b1220; --card: #111a2b; --card-2: #18233a;
+    --border: #243044; --border-soft: #1c2739; --text: #e2e8f0;
+    --muted: #8fa1b8; --up: #f87171; --down: #4ade80;
+    --accent: #2563eb; --accent-soft: #60a5fa;
+    --strong: #f3f6fb;
+    scrollbar-color: #35435e transparent;
+  }
+  html.dark .note { background: rgba(249,115,22,.10); border-color: rgba(251,146,60,.35); color: #fdba74; }
+  html.dark .ai-summary { background: linear-gradient(135deg, rgba(59,130,246,.13), rgba(59,130,246,.03));
+    border-color: rgba(96,165,250,.30); }
+  html.dark .ai-title { color: #93c5fd; }
+  html.dark .ai-badge { color: var(--muted); border-color: var(--border); background: rgba(255,255,255,.05); }
+  html.dark .ai-headline { color: var(--strong); }
+  html.dark thead th { background: #0e1626; }
+  html.dark tr.group-row td { background: rgba(59,130,246,.16); color: #bfdbfe;
+    border-bottom-color: rgba(59,130,246,.40); }
+  html.dark tr.group-row.otc td { background: rgba(74,222,128,.12); color: #bbf7d0;
+    border-bottom-color: rgba(74,222,128,.30); }
+  html.dark .tag.idx100 { color: #93c5fd; }
+  html.dark .tag.idx500 { color: #fdba74; }
+  html.dark .tag.idxtech { color: #c4b5fd; }
+  html.dark .ret-bar-wrap { background: #17233a; }
+  html.dark .ret-bar-fill { background: linear-gradient(90deg, rgba(248,113,113,.30), rgba(248,113,113,.60), #ef4444); }
+  html.dark .ret-bar-fill.neg { background: linear-gradient(90deg, rgba(74,222,128,.26), rgba(74,222,128,.55), #22c55e); }
+  html.dark .ret-bar-text { color: #f8fafc; }
+  html.dark .rt-city { color: #94a3b8; background: rgba(148,163,184,.14); border-color: rgba(148,163,184,.32); }
+  /* 深底徽标钟补一圈描边，免得跟暗页底融成一块 */
+  html.dark .bj-clock { background: #0d1526; border: 1px solid #243044; box-shadow: none; }
+  /* 亮暗开关小药丸：文字写明去向（按下后进入的模式），与北京时间钟同排同语言 */
+  .theme-btn { height: 34px; border-radius: 16px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer;
+    padding: 0 12px; flex: none; transition: border-color .15s; }
+  .theme-btn:hover { border-color: var(--accent-soft); }
+  .hdr-actions { display: flex; align-items: center; gap: 10px; flex: none; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scrollbar-color: #cbd5e1 transparent; }
   body {
@@ -126,6 +176,9 @@
   .zone-head.zone-ap { color: #7c3aed; }
   .zone-head.zone-ap i { background: #7c3aed; }
   .zone-head.zone-ap::after { background: #7c3aed; }
+  /* 美国组组头下的静态说明行（2026-12-08 晚应要求补）：免 key 分时柱只有常规时段，
+     盘前/盘后/夜盘不进线——给访客一个正确预期：数字随时在跳、线只在盘中走 */
+  .zone-note { grid-column: 1 / -1; font-size: 11.5px; color: var(--muted); margin-top: -8px; }
   /* 卡高全站固定 96px：三段结构（名称+徽标 / 大价格 / 涨跌+地区钟）在任何组、
      任何内容下同高同位，跨组不再参差 */
   .quote-card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px;
@@ -152,7 +205,7 @@
   .quote-dot.voo { background: #0891b2; }
   /* 道琼斯 线/ETF 上行下行配对同色（琥珀深），与另两列对仗 */
   .quote-dot.dji, .quote-dot.dia { background: #b45309; }
-  .quote-price { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; color: #111827; }
+  .quote-price { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; color: var(--strong); }
   .quote-change { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 1px;
     display: flex; align-items: center; }   /* 美股卡的美东钟挂涨跌行右端（margin-left:auto） */
   .quote-change.up { color: var(--up); }
@@ -193,9 +246,9 @@
   .legend { display: inline-flex; gap: 12px; font-size: 12px; color: var(--muted); margin-left: auto; }
   .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 4px; }
   .range { display: inline-flex; gap: 4px; flex-wrap: wrap; }
-  .range button { border: 1px solid var(--border); background: #fff; color: var(--muted); padding: 2px 9px; border-radius: 6px; cursor: pointer; font-size: 12px; transition: all .15s; }
+  .range button { border: 1px solid var(--border); background: var(--card); color: var(--muted); padding: 2px 9px; border-radius: 6px; cursor: pointer; font-size: 12px; transition: all .15s; }
   .range button:hover { border-color: var(--accent); color: var(--accent); }
-  .range button.active { background: var(--text); color: #fff; border-color: var(--text); font-weight: 600; }
+  .range button.active { background: var(--text); color: var(--card); border-color: var(--text); font-weight: 600; }
   .chart-wrap { height: 480px; }
   /* 中等宽度：美国行与图卡带都回落两列（三列在中等宽度下太挤） */
   @media (max-width: 1080px) {
@@ -236,10 +289,13 @@
       <h1>行情监控 · 场外额度监控</h1>
       <div class="sub">QDII 指数实时行情 · 场外指数基金（A 类）申购状态与限购额度</div>
     </div>
-    <div class="bj-clock" title="北京时间（走表）">
-      <span class="lab">北京时间</span>
-      <span class="tm" id="bj-clock-hm">--:--</span>
-      <span class="sc" id="bj-clock-ss">:--</span>
+    <div class="hdr-actions">
+      <button class="theme-btn" id="theme-btn" type="button">🌙 暗色</button>
+      <div class="bj-clock" title="北京时间（走表）">
+        <span class="lab">北京时间</span>
+        <span class="tm" id="bj-clock-hm">--:--</span>
+        <span class="sc" id="bj-clock-ss">:--</span>
+      </div>
     </div>
   </header>
 
@@ -262,21 +318,17 @@
 
   <div class="quotes quotes-band">
     <div class="zone-head zone-us"><i></i>美国</div>
+    <div class="zone-note">分时线＝美东常规时段（北京时间冬令 22:30–05:00，夏令 21:30–04:00）；盘前/盘后/夜盘只有价格数字实时跳动。收市后显示上一交易日全天走势。</div>
     <!-- 美股六卡 3+3（2026-12-08 晚定稿排法）：上排三张指数卡（纳斯达克100/
          标普500/道琼斯），下排三张对应 ETF 卡（QQQ/VOO/DIA），列内上下配对。
-         真实美股指数的分钟级免费源不存在（新浪无美股分时、腾讯美股只回单点），
-         三条指数线用东财 ETF/指数替代（105.QQQ / 100.SPX / 100.DJIA，ETF 走势
-         与指数高度一致，迷你线不展示数值）；ETF 卡线=各自东财分钟线。轴刻度由
-         公共图区脚本按纽约 DST 动态换算（data-mkt="us"）。 -->
+         指数三卡 2026-12-09 起去分时图（应要求：仅承担数字口径；指数与 ETF 当日
+         走势高度一致，线由 ETF 卡一处承担）——ETF 卡线=各自 CNBC 分钟柱。
+         轴刻度由公共图区脚本按纽约 DST 动态换算（data-mkt="us"）。 -->
     <div class="quote-card" data-idx="纳指100">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot ndx"></span>纳斯达克100</div>
         <div class="quote-price wait" id="price-ndx">获取中</div>
         <div class="quote-change" id="change-ndx"></div>
-      </div>
-      <div class="quote-chart">
-        <svg class="spark" id="spark-ndx" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
-        <div class="spark-axis" data-mkt="us"><span></span><span></span><span></span></div>
       </div>
     </div>
     <div class="quote-card" data-idx="标普500">
@@ -285,28 +337,20 @@
         <div class="quote-price wait" id="price-spx">获取中</div>
         <div class="quote-change" id="change-spx"></div>
       </div>
-      <div class="quote-chart">
-        <svg class="spark" id="spark-spx" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
-        <div class="spark-axis" data-mkt="us"><span></span><span></span><span></span></div>
-      </div>
     </div>
-    <!-- 道琼斯指数卡（2026-12-08 晚新增，与 DIA 配对）：指数口径照标普500 卡
-         （延长时段只进页一帧），分时=东财 100.DJIA -->
+    <!-- 道琼斯指数卡（2026-12-08 晚新增，与 DIA 配对）：指数口径，2026-12-09
+         起随指数三卡去分时图（线由 DIA 卡承担） -->
     <div class="quote-card" data-idx="道琼斯">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot dji"></span>道琼斯</div>
         <div class="quote-price wait" id="price-dji">获取中</div>
         <div class="quote-change" id="change-dji"></div>
       </div>
-      <div class="quote-chart">
-        <svg class="spark" id="spark-dji" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
-        <div class="spark-axis" data-mkt="us"><span></span><span></span><span></span></div>
-      </div>
     </div>
     <!-- QQQ/VOO/DIA 全天候 ETF 卡（2026-12-08 新增）——美股 23 小时四段（盘前/
          盘中/盘后/夜盘）报价全程走表，延长时段涨跌幅=与最近一次正式收盘比，
          徽标显示当前所处阶段（盘中绿「实时」，其余黄底阶段名，周末灰「收盘」）；
-         分时线=各自 ETF 的东财分钟线（105.QQQ / 107.VOO / 107.DIA）。 -->
+         分时线=各自 ETF 的 CNBC 分钟柱（QQQ / VOO / DIA）。 -->
     <div class="quote-card" data-idx="QQQ">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot qqq"></span>QQQ 纳指100ETF</div>
@@ -406,7 +450,7 @@
       <div class="quote-chart">
         <div class="spark-hint">等待行情</div>
         <svg class="spark" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
-        <div class="spark-axis"></div>
+        <div class="spark-axis"><span>09:00</span><span>11:15</span><span>13:30</span></div>
       </div>
     </div>
     <div class="zone-head zone-ap"><i></i>亚太</div>
@@ -421,7 +465,7 @@
       <div class="quote-chart">
         <div class="spark-hint">等待行情</div>
         <svg class="spark" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
-        <div class="spark-axis"></div>
+        <div class="spark-axis"><span>08:00</span><span>11:15</span><span>14:30</span></div>
       </div>
     </div>
     <div class="quote-card card-spark" data-code=".N225" data-tz="Asia/Tokyo" data-city="东京">
@@ -433,7 +477,7 @@
       <div class="quote-chart">
         <div class="spark-hint">等待行情</div>
         <svg class="spark" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true"></svg>
-        <div class="spark-axis"></div>
+        <div class="spark-axis"><span>08:00</span><span>10:30/11:30</span><span>14:30</span></div>
       </div>
     </div>
   </div>
@@ -475,6 +519,7 @@
   <div class="kline-tabs" id="kline-tabs" style="display:none">
     <button data-idx="纳指100" class="active">纳斯达克100</button>
     <button data-idx="标普500">标普500</button>
+    <button data-idx="道琼斯">道琼斯</button>
     <button data-idx="上证指数">上证指数</button>
     <button data-idx="创业板指">创业板指</button>
     <button data-idx="恒生科技">恒生科技</button>
@@ -508,6 +553,21 @@
       <span class="range" id="range-标普500"></span>
     </div>
     <div class="chart-wrap" id="wrap-标普500"></div>
+  </div>
+  <div class="chart-block" data-idx="道琼斯">
+    <div class="chart-head">
+      <span class="chart-title">道琼斯</span>
+      <span class="chart-price" id="price-道琼斯">—</span>
+      <span class="chart-chg" id="chg-道琼斯">—</span>
+      <span class="legend">
+        <span><i style="background:#f59e0b"></i>MA5 <b id="ma5-道琼斯">—</b></span>
+        <span><i style="background:#7c3aed"></i>MA20 <b id="ma20-道琼斯">—</b></span>
+        <span><i style="background:#db2777"></i>MA50 <b id="ma50-道琼斯">—</b></span>
+        <span><i style="background:#0d9488"></i>MA200 <b id="ma200-道琼斯">—</b></span>
+      </span>
+      <span class="range" id="range-道琼斯"></span>
+    </div>
+    <div class="chart-wrap" id="wrap-道琼斯"></div>
   </div>
   <div class="chart-block" data-idx="上证指数">
     <div class="chart-head">
@@ -1014,24 +1074,24 @@ document.querySelectorAll('.chart-block').forEach(block => {
 (function () {
   const RT_PROXY = 'https://yingman.chitong-indextracking.xyz/';
   // 美股分时（2026-12-08 晚定稿换源）：东财分时通道对 Cloudflare 机房成波封禁
-  // （虚空之子：根路由 /trends 全码 502，封波时连访客浏览器直连也被掐 RST），美股六卡
-  // 分时整体改走 CNBC ts-api 分钟柱，双腿=Worker /apchart 透传（v3.9 起白名单放行
+  // （虚空之子：根路由 /trends 全码 502，封波时连访客浏览器直连也被掐 RST），美股 ETF
+  // 分时改走 CNBC ts-api 分钟柱，双腿=Worker /apchart 透传（v3.9 起白名单放行
   // 美股三 ETF 符号）+ 浏览器直连 CNBC 兜底（该接口 CORS 全放行、实测国内可达）。
-  // spk = 画线用的 CNBC 符号。CNBC 分钟柱只回「最近 15 小时」：盘中 15 小时窗必
-  // 盖住当日常规时段；收市 15 小时后（北京时间次日下午起）昨线被切掉开盘段，改由
-  // 烤库全天线顶上（烤库美股班次在收盘后 15 小时窗内必拿到 391 根，见 scrape.py）。
-  // 指数卡（纳指100/标普500/道琼斯）的线=对应 ETF 柱——CNBC 对指数符号 15 小时
-  // 留窗、截断来得更早，且 ETF 与指数当日走势高度一致；沿用纳指100 的既有口径：
-  // 线不展示数值，数字红绿仍按指数自己的昨收/现价。虚线昨收基准一律走烤库同源
-  // pre（scrape.py 取数时已对齐 ETF 量纲）——实时快照喂基准会把「指数昨收 vs ETF 线」
-  // 两个量纲怼在一起（26454 vs 648），y 轴被撑爆、曲线压成一条直线。
+  // spk = 画线用的 CNBC 符号（仅三张 ETF 卡持有）。CNBC 分钟柱只回「最近 15 小时」：
+  // 盘中 15 小时窗必盖住当日常规时段；收市 15 小时后（北京时间次日下午起）昨线被
+  // 切掉开盘段，改由烤库全天线顶上（烤库美股班次在收盘后 15 小时窗内必拿到 391 根，
+  // 见 scrape.py）。指数三卡 2026-12-09 起去分时图（指数与 ETF 当日走势高度一致，
+  // 线由 ETF 卡一处承担），只承担数字口径；虚线昨收基准一律走烤库同源 pre（与
+  // 曲线同量纲）——实时快照喂基准会把两个量纲怼在一起，y 轴被撑爆。
   const MAP = [
-    { code: 'gb_ndx', us: 1, mkt: 'us', spk: 'QQQ', priceId: 'price-ndx', changeId: 'change-ndx', sparkId: 'spark-ndx' },   // 纳斯达克100（线=CNBC QQQ 柱，数字=指数口径）
-    { code: 'gb_qqq', us: 1, mkt: 'us', etf24: 1, spk: 'QQQ', priceId: 'price-qqq', changeId: 'change-qqq', sparkId: 'spark-qqq' },   // QQQ 纳指100ETF（23 小时四段徽标，分时=自家 CNBC 柱，与纳指100 线同源同形）
+    // 指数三卡 2026-12-09 起去分时图（应要求）：只承担数字口径，分时由对应 ETF 卡
+    // 承担——无 spark 元素，minutePull 的第一道闸对它们静默返回，一根请求都不发
+    { code: 'gb_ndx', us: 1, mkt: 'us', priceId: 'price-ndx', changeId: 'change-ndx' },   // 纳斯达克100（数字=指数口径）
+    { code: 'gb_qqq', us: 1, mkt: 'us', etf24: 1, spk: 'QQQ', priceId: 'price-qqq', changeId: 'change-qqq', sparkId: 'spark-qqq' },   // QQQ 纳指100ETF（23 小时四段徽标，分时=自家 CNBC 柱）
     { code: 'gb_voo', us: 1, mkt: 'us', etf24: 1, spk: 'VOO', priceId: 'price-voo', changeId: 'change-voo', sparkId: 'spark-voo' },   // VOO 标普500ETF
-    { code: 'gb_inx', us: 1, mkt: 'us', spk: 'VOO', priceId: 'price-spx', changeId: 'change-spx', sparkId: 'spark-spx' },   // 标普500（线=CNBC VOO 柱，数字=指数口径）
+    { code: 'gb_inx', us: 1, mkt: 'us', priceId: 'price-spx', changeId: 'change-spx' },   // 标普500（数字=指数口径）
     // 道琼斯/DIA（2026-12-08 晚新增，美国组 3+3 满排、指数上 ETF 下的配对列）：
-    { code: 'gb_dji', us: 1, mkt: 'us', spk: 'DIA', priceId: 'price-dji', changeId: 'change-dji', sparkId: 'spark-dji' },   // 道琼斯（线=CNBC DIA 柱，数字=指数口径；延长时段照标普500 只进页一帧）
+    { code: 'gb_dji', us: 1, mkt: 'us', priceId: 'price-dji', changeId: 'change-dji' },   // 道琼斯（数字=指数口径）
     { code: 'gb_dia', us: 1, mkt: 'us', etf24: 1, spk: 'DIA', priceId: 'price-dia', changeId: 'change-dia', sparkId: 'spark-dia' },   // DIA 道指ETF（23 小时四段，与 QQQ/VOO 同玩法）
     // A 股分时主源=腾讯分钟线（经 Worker /tminute，实测最稳），东财 trends2 经 CF 兜底；
     // 东财通道间歇性 520：页面每 120 秒轮询自动补帧，失败保留上一帧
@@ -1666,6 +1726,13 @@ document.querySelectorAll('.chart-block').forEach(block => {
       const lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts);
       if (ref < lo * 0.85 || ref > hi * 1.15) ref = null;
     }
+    // 收盘态基准复核（2026-12-09，同 minutePull）：基准与烤库当日涨跌两案打架即判
+    // 基准过期——弃基准（虚线宁缺毋错），颜色由 __SPARK_UP（当日涨跌）接管
+    if (m.us === 1 && isFinite(ref) && pts && pts.length >= 2) {
+      const bq = (window.__BAKED_QUOTE || {})[m.sparkId];
+      if (bq && bq.change != null &&
+          ((pts[pts.length - 1] >= ref) !== (bq.change >= 0))) ref = null;
+    }
     if (!pts || pts.length < 2) { sparkHint(m.sparkId, true); return; }
     drawSpark(m.sparkId, pts, ref, mktSlots(m));
     sparkHint(m.sparkId, false);
@@ -1714,6 +1781,16 @@ document.querySelectorAll('.chart-block').forEach(block => {
         if (isFinite(ref)) {
           const lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts);
           if (ref < lo * 0.85 || ref > hi * 1.15) ref = null;
+        }
+        // 收盘态基准复核（2026-12-09）：基准一过期（烤库班次没赶上刷新窗、换源过渡），
+        // 「虚线 vs 线尾」的颜色判定会把上涨日画成绿线（2026-12-09 实撞：基准还是前一
+        // 深夜的延长时段价，高过周二收盘）。收盘卡手里有烤库数字层的当日涨跌（由它
+        // 播种的 __SPARK_UP），那是当日事实——两案打架即判基准过期：弃基准（虚线撤下、
+        // 颜色跟当日涨跌走）；开市态两案天然同日同源，不做这层复核
+        if (m.us === 1 && !open && isFinite(ref)) {
+          const bq = (window.__BAKED_QUOTE || {})[m.sparkId];
+          if (bq && bq.change != null &&
+              ((pts[pts.length - 1] >= ref) !== (bq.change >= 0))) ref = null;
         }
         if (pts.length >= 2) {
           // 采用规则：开市照常画；非开市仅当新线比画面更完整，或画面还是上一交易日的
@@ -1820,7 +1897,6 @@ document.querySelectorAll('.chart-block').forEach(block => {
       priceEl: priceEl, chgEl: el.querySelector('.quote-change'),
       badgeEl: el.querySelector('.rt-badge'), clockEl: el.querySelector('.rt-city'),
       sparkEl: el.querySelector('.spark'), hintEl: el.querySelector('.spark-hint'),
-      axisEl: el.querySelector('.spark-axis'),
       quote: null,   // { last, chg, pct, day=交易所当地日 YYYYMMDD（分钟柱按天过滤的钥匙） }
       bars: null,    // [{t: 毫秒时间戳, c: 收盘价, st: 行自带当地钟字符串}]
     });
@@ -1903,10 +1979,39 @@ document.querySelectorAll('.chart-block').forEach(block => {
   const dayFmt = tz => DAY_FMTS[tz] ||
     (DAY_FMTS[tz] = new Intl.DateTimeFormat('en-CA',
       { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }));
+  const MIN_FMTS = {};
+  /* 毫秒柱 → 交易所当地钟分钟（0-1439）。槽位落格与线尾体检共用——一律真时间戳。 */
+  const localMin = (tz, t) => {
+    const fm = MIN_FMTS[tz] || (MIN_FMTS[tz] = new Intl.DateTimeFormat('en-GB',
+      { timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }));
+    const p = fm.format(new Date(t)).split(':');
+    return (+p[0]) * 60 + (+p[1]);
+  };
+  /* 全天槽位数（同主插件「槽位=分钟数-1」口径：A股 241→240、美股 391→390；
+     这里台北 271→270 / 首尔 391→390 / 东京 331→330） */
+  const SLOTS = { 'Asia/Tokyo': 330, 'Asia/Seoul': 390, 'Asia/Taipei': 270 };
+  /* 柱真时间戳 → 全天固定槽位下标：当地钟落在哪个会话块内，就减去块起点、
+     加上此前各块的总分钟（东京午后从 150 接续——午休自然压缩，同上证
+     「11:30/13:00」的画法）。开市前（含盘前集合竞价）、午休、收市后
+     （含收盘定价 15:45 一类的零星行）一律 -1 丢弃 */
+  function slotOf(tz, t) {
+    const m = localMin(tz, t);
+    let acc = 0;
+    const blocks = SESSIONS[tz] || [];
+    for (let i = 0; i < blocks.length; i++) {
+      if (m < blocks[i][0]) return -1;
+      if (m <= blocks[i][1]) return acc + m - blocks[i][0];
+      acc += blocks[i][1] - blocks[i][0];
+    }
+    return -1;
+  }
 
   /* 分钟柱 60 秒一轮：过去 20 小时窗口必盖住「今天所在交易日」；再按快照的
      当地日过滤，收盘/周末拿到的就是该交易日全天线，混进窗口的旧日柱丢弃。
-     过滤后不足两行（开市初段今日线刚冒头）宁用整窗、不空白 */
+     快照尚未落地（进页两请求竞速）时退而按末根柱的当地日取整一天——不再
+     「宁用整窗」：槽位画法下两天会互相叠画在一格上，比空白更难看（2026-12-09）。
+     开市中另过一道线尾时刻体检（同主插件 tailFresh 思路）：末根柱当地钟落后
+     当前钟 10 分钟以上=边缘缓存端着的冻线，本轮不采纳、曲线保留上一帧 */
   function pullBars(c) {
     const t1 = Math.floor(Date.now() / 1000), t0 = t1 - 20 * 3600;
     const qs = '?symbol=' + encodeURIComponent(c.code);
@@ -1917,10 +2022,13 @@ document.querySelectorAll('.chart-block').forEach(block => {
           t: Number(b.tradeTimeinMills), c: Number(b.close),
         })).filter(p => isFinite(p.c) && p.c > 0 && p.t > 0);
         const want = c.quote && c.quote.day;
-        if (want) {
-          const f = dayFmt(c.tz);
-          const dayPts = pts.filter(p => f.format(new Date(p.t)) === want);
-          if (dayPts.length >= 2) pts = dayPts;
+        const f = dayFmt(c.tz);
+        const tgt = want || (pts.length ? f.format(new Date(pts[pts.length - 1].t)) : '');
+        const dayPts = pts.filter(p => f.format(new Date(p.t)) === tgt);
+        if (dayPts.length >= 2) pts = dayPts;
+        if (pts.length >= 2 && isLocalNow(c.tz)) {
+          const lastM = localMin(c.tz, pts[pts.length - 1].t);
+          if (lastM + 10 < localMin(c.tz, Date.now())) return;
         }
         if (pts.length < 2) return;
         c.bars = pts;
@@ -1929,62 +2037,93 @@ document.querySelectorAll('.chart-block').forEach(block => {
       .catch(() => { /* 两路全失手：曲线保留上一帧 */ });
   }
 
-  /* 缩成分时：红涨绿跌细线 + 昨收虚线基准 + 末端小点；横轴三枚刻度取实际柱子的
-     当地钟（东经午休省行时，中点自然落在午后——是诚实时间不是均分假钟点） */
+  /* 缩成分时（2026-12-09 对齐主插件形态）：横轴=全天固定槽位（台北 270/首尔 390/
+     东京 330，东京午休压缩），盘中只画到当前分钟、右侧留白，每分钟向右长一格、
+     永不整体缩放，收市恰好画满——与上证卡完全同一形态。红涨绿跌细线 + 渐变面积 +
+     昨收虚线基准 + 末端小点；底部三枚刻度为 HTML 静态北京钟（.spark-axis），
+     不再按柱子动态改写（旧法把首/中/末三根柱的时间均铺，开盘后一小时内刻度挤成一撮） */
   function drawSpark(c) {
     const svg = c.sparkEl, W = 120, H = 40, pad = 3;
-    const pts = c.bars, q = c.quote;
-    if (!pts) {
+    const q = c.quote;
+    if (!c.bars) {
       if (c.hintEl) { c.hintEl.style.display = 'flex'; c.hintEl.textContent = '等待行情'; }
       svg.innerHTML = '';
-      if (c.axisEl) c.axisEl.innerHTML = '';
       return;
     }
     if (c.hintEl) c.hintEl.style.display = 'none';
+    const rows = [];
+    c.bars.forEach(p => {
+      const s = slotOf(c.tz, p.t);
+      if (s >= 0) rows.push([s, p.c]);
+    });
+    if (rows.length < 2) return;   // 会话内的行不足两根：保留上一帧，等下一轮
+    const N = SLOTS[c.tz] || 390;
     const pre = (q && isFinite(q.chg)) ? q.last - q.chg : null;
     let lo = Infinity, hi = -Infinity;
-    pts.forEach(p => { lo = Math.min(lo, p.c); hi = Math.max(hi, p.c); });
+    rows.forEach(r => { lo = Math.min(lo, r[1]); hi = Math.max(hi, r[1]); });
     if (pre != null && isFinite(pre)) { lo = Math.min(lo, pre); hi = Math.max(hi, pre); }
     const span = (hi - lo) || (hi * 0.001 || 1);
     lo -= span * 0.06; hi += span * 0.06;
     const Y = v => H - pad - (v - lo) / (hi - lo) * (H - pad * 2);
-    const line = pts.map((p, i) =>
-      (i ? 'L' : 'M') + (i / (pts.length - 1) * W).toFixed(2) + ' ' + Y(p.c).toFixed(2)).join(' ');
+    const X = s => pad + (Math.min(s, N) / N) * (W - 2 * pad);
+    const line = rows.map((r, i) =>
+      (i ? 'L' : 'M') + X(r[0]).toFixed(2) + ' ' + Y(r[1]).toFixed(2)).join(' ');
     const up = (q && isFinite(q.chg)) ? q.chg >= 0
       : ((q && isFinite(q.pct)) ? q.pct >= 0
-        : pts[pts.length - 1].c >= pts[0].c);
+        : rows[rows.length - 1][1] >= rows[0][1]);
     const col = up ? '#dc2626' : '#16a34a';
-    let html = '<path d="' + line + ' L' + W + ' ' + H + ' L0 ' + H + ' Z" fill="' + col + '" opacity="0.07"/>';
-    /* 线宽与主插件 drawSpark 全同：1.7px 恒定（non-scaling，不受 165×55 等比拉伸影响），
+    const gid = 'sg-' + c.code.replace(/[^A-Za-z0-9]/g, '');
+    /* 渐变面积与主插件 drawSpark 全同（0.26→0.03 纵向渐变，底边齐 pad）；
+       线宽 1.7px 恒定（non-scaling，不受 165×55 等比拉伸影响），
        三组卡片的分时线粗细完全一致 */
+    let html = '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="' + col + '" stop-opacity=".26"/>' +
+      '<stop offset="1" stop-color="' + col + '" stop-opacity=".03"/></linearGradient></defs>';
+    html += '<path d="' + line + ' L' + X(rows[rows.length - 1][0]).toFixed(2) + ',' + (H - pad) +
+      ' L' + pad + ',' + (H - pad) + ' Z" fill="url(#' + gid + ')"/>';
     html += '<path d="' + line + '" fill="none" stroke="' + col + '" stroke-width="1.7" stroke-linejoin="round" ' +
       'stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
     if (pre != null && isFinite(pre)) {
       const y = Y(pre).toFixed(2);
-      html += '<line x1="0" y1="' + y + '" x2="' + W + '" y2="' + y +
+      html += '<line x1="' + pad + '" y1="' + y + '" x2="' + (W - pad) + '" y2="' + y +
         '" stroke="#9aa4b2" stroke-width="0.8" stroke-dasharray="3,2.4" fill="none" vector-effect="non-scaling-stroke"/>';
     }
     /* 端点圆点同主插件做法：视箱被拉伸，ellipse 按当前渲染尺寸反算 rx/ry，
-       固定成屏幕上 2px 半径的正圆 */
+       固定成屏幕上 2px 半径的正圆；cx 落在末根柱的槽位（盘中不贴右缘） */
     const rect = svg.getBoundingClientRect();
     const sx = rect.width / W || 1, sy = rect.height / H || 1;
-    html += '<ellipse cx="' + W + '" cy="' + Y(pts[pts.length - 1].c).toFixed(2) +
+    html += '<ellipse cx="' + X(rows[rows.length - 1][0]).toFixed(2) +
+      '" cy="' + Y(rows[rows.length - 1][1]).toFixed(2) +
       '" rx="' + (2 / sx).toFixed(2) + '" ry="' + (2 / sy).toFixed(2) + '" fill="' + col + '"/>';
     svg.innerHTML = html;
-    if (c.axisEl) {
-      const f = new Intl.DateTimeFormat('en-GB', { timeZone: c.tz, hourCycle: 'h23',
-        hour: '2-digit', minute: '2-digit' });
-      const midP = pts[Math.floor((pts.length - 1) / 2)];
-      c.axisEl.innerHTML = '<span>' + f.format(new Date(pts[0].t)) + '</span>' +
-        '<span>' + f.format(new Date(midP.t)) + '</span>' +
-        '<span>' + f.format(new Date(pts[pts.length - 1].t)) + '</span>';
-    }
   }
 
   pullQuotes();
   cards.forEach(pullBars);
   setInterval(pullQuotes, SNAP_MS);
   setInterval(() => cards.forEach(pullBars), BARS_MS);
+})();
+</script>
+
+<script>
+/* 亮暗开关：记忆写回 localStorage；日K图表模块监听 themechange 自行重画 */
+(function () {
+  var btn = document.getElementById('theme-btn');
+  if (!btn) return;
+  var META = document.querySelector('meta[name="theme-color"]');
+  var paint = function () {
+    var dark = document.documentElement.classList.contains('dark');
+    btn.textContent = dark ? '☀️ 亮色' : '🌙 暗色';
+    btn.title = dark ? '点此切回亮色' : '点此进入暗色';
+    if (META) META.setAttribute('content', dark ? '#0b1220' : '#f5f6f8');
+  };
+  paint();
+  btn.addEventListener('click', function () {
+    var dark = document.documentElement.classList.toggle('dark');
+    try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
+    paint();
+    window.dispatchEvent(new Event('themechange'));
+  });
 })();
 </script>
 </body>

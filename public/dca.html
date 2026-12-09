@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f5f6f8">
 <title>定投模拟 · 纳指100 / 标普500 / 上证指数 / 南方红利低波50</title>
+<script>
+/* 亮暗皮肤引导：先读记忆，其次跟系统偏好。类名要在首帧前落位，避免闪白/闪黑 */
+(function () {
+  var t = null;
+  try { t = localStorage.getItem('theme'); } catch (e) {}
+  if (!t && window.matchMedia) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (t === 'dark') document.documentElement.classList.add('dark');
+})();
+</script>
 <style>
   :root {
     color-scheme: light;
@@ -13,6 +22,17 @@
     --muted: #6b7280; --up: #dc2626; --down: #16a34a;
     --accent: #1d4ed8; --accent-soft: #3b82f6;
   }
+  /* 暗色：与 index.html 同一套变量值；模拟图配色在 renderChart 里跟主题走 */
+  html.dark {
+    color-scheme: dark;
+    --bg: #0b1220; --card: #111a2b; --card-2: #18233a;
+    --border: #243044; --border-soft: #1c2739; --text: #e2e8f0;
+    --muted: #8fa1b8; --up: #f87171; --down: #4ade80;
+    --accent: #2563eb; --accent-soft: #60a5fa;
+    scrollbar-color: #35435e transparent;
+  }
+  html.dark .msg.err { background: rgba(220,38,38,.14); border-color: rgba(248,113,113,.40); color: #fca5a5; }
+  html.dark .msg.wait { background: rgba(37,99,235,.16); border-color: rgba(96,165,250,.40); color: #93c5fd; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scrollbar-color: #cbd5e1 transparent; }
   body {
@@ -30,13 +50,19 @@
     padding: 5px 14px; border-radius: 16px; font-size: 13px; font-weight: 600; flex: none;
     text-decoration: none; transition: all .15s; }
   .back-btn:hover { border-color: var(--accent); color: var(--accent-soft); }
+  /* 亮暗开关小药丸（与 index/kline 同款）：文字写明去向，与返回按钮同排 */
+  .theme-btn { height: 34px; border-radius: 16px; border: 1px solid var(--border);
+    background: var(--card); color: var(--text); font-size: 12.5px; font-weight: 600; cursor: pointer;
+    padding: 0 12px; flex: none; transition: border-color .15s; }
+  .theme-btn:hover { border-color: var(--accent-soft); }
+  .hdr-side { display: flex; align-items: center; gap: 10px; flex: none; align-self: flex-start; }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
     padding: 16px 18px; margin-bottom: 14px; }
   .ctl { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: flex-end; }
   .ctl .fld { display: flex; flex-direction: column; gap: 4px; }
   .ctl .fld > span { font-size: 12px; color: var(--muted); font-weight: 600; }
   select, input {
-    border: 1px solid var(--border); background: #fff; color: var(--text);
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
     padding: 6px 9px; border-radius: 8px; font-size: 13px; outline: none; font-family: inherit;
   }
   select:focus, input:focus { border-color: var(--accent); }
@@ -73,7 +99,10 @@
       <h1>定投模拟</h1>
       <div class="sub">定投回测（三指数按收盘价；红利低波50 按基金净值·含分红） · <a href="kline.html">指数日K线</a></div>
     </div>
-    <a class="back-btn" href="index.html">← 返回监控主页</a>
+    <div class="hdr-side">
+      <button class="theme-btn" id="theme-btn" type="button">🌙 暗色</button>
+      <a class="back-btn" href="index.html">← 返回监控主页</a>
+    </div>
   </header>
 
   <div class="msg" id="msg"></div>
@@ -287,16 +316,25 @@ function maxDrawdown(vals) {
 function dstr(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
 
 let chart = null;
+let lastChartArgs = null;   // 亮暗切换重画用（labels/invested/dcaVal/lumpVal 原样缓存）
+/* 图表取色跟主题走：深灰轴色在暗底下没对比，html.dark 时换暗色板 */
+function chartPal() {
+  const dark = document.documentElement.classList.contains('dark');
+  return dark ? { legend: '#94a3b8', axis: '#2c3a55', label: '#94a3b8', split: 'rgba(148,163,184,.14)' }
+              : { legend: '#6b7280', axis: '#e5e7eb', label: '#9ca3af', split: '#f1f2f4' };
+}
 function renderChart(labels, invested, dcaVal, lumpVal) {
+  lastChartArgs = [labels, invested, dcaVal, lumpVal];
   if (!window.echarts) return;
   if (!chart) chart = echarts.init($('#chart'));
   const stepLine = [];
   for (let i = 0; i < invested.length; i++) stepLine.push(i === 0 ? invested[0] : Math.max(invested[i], invested[i - 1]));
+  const P = chartPal();
   const tickGap = Math.max(1, Math.floor(labels.length / 7));
   chart.setOption({
     animation: false,
     grid: { left: 70, right: 26, top: 38, bottom: 56 },
-    legend: { top: 4, textStyle: { color: '#6b7280', fontSize: 12 } },
+    legend: { top: 4, textStyle: { color: P.legend, fontSize: 12 } },
     tooltip: {
       trigger: 'axis', backgroundColor: 'rgba(17,24,39,.92)', borderWidth: 0,
       textStyle: { color: '#fff', fontSize: 12 },
@@ -304,13 +342,13 @@ function renderChart(labels, invested, dcaVal, lumpVal) {
     },
     xAxis: {
       type: 'category', data: labels, boundaryGap: false,
-      axisLine: { lineStyle: { color: '#e5e7eb' } }, axisTick: { show: false },
-      axisLabel: { color: '#9ca3af', fontSize: 11, interval: tickGap - 1,
+      axisLine: { lineStyle: { color: P.axis } }, axisTick: { show: false },
+      axisLabel: { color: P.label, fontSize: 11, interval: tickGap - 1,
         formatter: v => v.slice(0, 4) + '/' + parseInt(v.slice(5, 7), 10) },
     },
     yAxis: {
-      type: 'value', scale: true, splitLine: { lineStyle: { color: '#f1f2f4' } },
-      axisLabel: { color: '#9ca3af', fontSize: 11,
+      type: 'value', scale: true, splitLine: { lineStyle: { color: P.split } },
+      axisLabel: { color: P.label, fontSize: 11,
         formatter: v => Math.abs(v) >= 1e4 ? (v / 1e4).toFixed(1) + '万' : v },
     },
     series: [
@@ -427,10 +465,13 @@ $('#run').addEventListener('click', run);
 $('#freq').addEventListener('change', () => { $('#day-fld').style.opacity = $('#freq').value === 'month' ? '1' : '.4'; });
 $('#idx').addEventListener('change', () => { $('#y-from').value = ''; $('#y-to').value = ''; updateIdxHint(); prepSeries(); });
 window.addEventListener('resize', () => { if (chart) chart.resize(); });
+/* 亮暗切换：模拟图已画过的用缓存参数按新色板重画 */
+window.addEventListener('themechange', () => {
+  if (chart && lastChartArgs) renderChart.apply(null, lastChartArgs);
+});
 
 /* 打开页面即读取本地指数日K（kline_data.js），把年份下拉按实际年份填好。
-   图表等用户选好起止年份、点「开始模拟」后才渲染（run()）。 */
-function prepSeries() {
+   图表等用户选好起止年份、点「开始模拟」后才渲染（run()）。 */function prepSeries() {
   // 分红方式开关只在红利低波50（场外基金）下出现——指数本身没有分红方式一说
   $('#divmode-fld').style.display = $('#idx').value === '红利低波50' ? '' : 'none';
   $('#y-from').innerHTML = '<option value="">加载中…</option>';
@@ -443,6 +484,27 @@ function prepSeries() {
   showMsg('年份选项已就绪 —— 选好起止年份后，点「开始模拟」生成回测图', 'wait');
 }
 prepSeries();
+</script>
+<script>
+/* 亮暗开关：记忆写回 localStorage；模拟图监听 themechange 自行重画 */
+(function () {
+  var btn = document.getElementById('theme-btn');
+  if (!btn) return;
+  var META = document.querySelector('meta[name="theme-color"]');
+  var paint = function () {
+    var dark = document.documentElement.classList.contains('dark');
+    btn.textContent = dark ? '☀️ 亮色' : '🌙 暗色';
+    btn.title = dark ? '点此切回亮色' : '点此进入暗色';
+    if (META) META.setAttribute('content', dark ? '#0b1220' : '#f5f6f8');
+  };
+  paint();
+  btn.addEventListener('click', function () {
+    var dark = document.documentElement.classList.toggle('dark');
+    try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
+    paint();
+    window.dispatchEvent(new Event('themechange'));
+  });
+})();
 </script>
 </body>
 </html>
