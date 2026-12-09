@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f5f6f8">
-<title>行情监控 · 场外额度监控</title>
+<title>指数罗盘 · 行情 · 额度 · 温度</title>
 <script>
 /* 亮暗皮肤引导：先读记忆，其次跟系统偏好。类名要在首帧前落位，避免闪白/闪黑 */
 (function () {
@@ -38,7 +38,6 @@
     --strong: #f3f6fb;
     scrollbar-color: #35435e transparent;
   }
-  html.dark .note { background: rgba(249,115,22,.10); border-color: rgba(251,146,60,.35); color: #fdba74; }
   html.dark .ai-summary { background: linear-gradient(135deg, rgba(59,130,246,.13), rgba(59,130,246,.03));
     border-color: rgba(96,165,250,.30); }
   html.dark .ai-title { color: #93c5fd; }
@@ -84,10 +83,9 @@
   .bj-clock .tm { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums;
     letter-spacing: .5px; line-height: 1; }
   .bj-clock .sc { font-size: 13px; color: #34d399; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .note {
-    background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412;
-    border-radius: 8px; padding: 10px 14px; font-size: 12.5px; margin: 12px 0;
-  }
+  /* 基金表上方的小注（原页头橙色横幅 2026-12-09 压缩成一行） */
+  .tnote { margin: 10px 0 0; font-size: 11.5px; color: var(--muted); }
+  .tnote b { font-weight: 600; }
   /* AI 每日摘要卡片：generate_summary.py 每日生成（ai_summary.js），失败/缺失时整卡隐藏 */
   .ai-summary { background: linear-gradient(135deg, #eef4ff, #f8fbff); border: 1px solid #c7d7f5;
     border-radius: 10px; padding: 12px 16px; margin: 12px 0; }
@@ -391,8 +389,7 @@
 <div class="container">
   <header>
     <div>
-      <h1>行情监控 · 场外额度监控</h1>
-      <div class="sub">QDII 指数实时行情 · 场外指数基金（A 类）申购状态与限购额度</div>
+      <h1>指数罗盘</h1>
     </div>
     <div class="hdr-actions">
       <button class="theme-btn" id="theme-btn" type="button">🌙 暗色</button>
@@ -403,11 +400,6 @@
       </div>
     </div>
   </header>
-
-  <div class="note">
-    <b>代销额度</b>=天天基金等第三方渠道（单日限购金额）。QDII 净值为滞后净值（T+1/T+2）。<br>
-    暂停申购的基金不显示限购金额（无法买入）。
-  </div>
 
   <!-- AI 摘要：内容来自 ai_summary.js（由 generate_summary.py 每日生成），默认隐藏、有数据才显示 -->
   <div class="ai-summary" id="ai-summary" style="display:none">
@@ -632,6 +624,7 @@
     <div class="qh-grid" id="qh-grid"></div>
   </section>
 
+  <div class="tnote"><b>代销额度</b>＝第三方渠道（天天基金等）单日限购额；QDII 净值滞后 T+1/T+2；暂停申购的基金不显示额度、无法买入。</div>
   <div class="toolbar">
     <span class="grp">
       <span class="lbl">指数</span>
@@ -1188,7 +1181,13 @@ function applyData(d) {
     // 安全；美股六卡的线 2026-12-08 起全为 ETF 口径（spk 代理：纳指100/标普500/道琼斯
     // =QQQ/VOO/DIA 口径），指数口径的 index_quotes 不再喂基准（fb=0）——拿错量纲
     // 基准怼上曲线会撑爆 y 轴、把曲线压成一条直线；QQQ/VOO/DIA 线=自身口径（fb=1）
-    const ref = (m && m.pre != null) ? m.pre
+    // 播种昨收（2026-12-09 调序）：fb=1 时优先 quote.price——烤库行情一律取自收盘后
+    // 的最近结算价，对「今天的分时线」永远同日；线自带的 pre 是上一交易日的昨收（跨
+    // 日差一天的定位），腾讯形态分时拿不到实时昨收、只能靠这颗种子的卡——南方红利
+    // 低波——在快照补位前会用错日基准画线，红绿与数字打架（2026-12-09 午休冻结态）。
+    // quote 缺位再退线自带 pre，最后才是「点位-涨跌额」反推，兼容老 data.json
+    const ref = (fb && q && q.price != null) ? q.price
+      : (m && m.pre != null) ? m.pre
       : (fb && q && q.price != null && q.change != null ? q.price - q.change : null);
     if (ref != null) window.__SPARK_PRE[id] = ref;
     if (q && q.change != null) window.__SPARK_UP[id] = q.change >= 0;
