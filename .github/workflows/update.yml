@@ -38,6 +38,9 @@ jobs:
 
       - name: 运行抓取脚本
         run: python scrape.py
+        # 每日 AI 摘要的钥匙：本地走环境变量，Actions 从 Secrets 注入
+        env:
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
 
       - name: 提交 data.json / data.js
         run: |
