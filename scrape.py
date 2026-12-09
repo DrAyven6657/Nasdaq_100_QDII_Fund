@@ -8,8 +8,10 @@
   1. 净值/名称/申购费 天天基金 pingzhongdata（Data_netWorthTrend 末条为最新净值）
   2. 申购状态/限购金额/跟踪误差  天天基金基金详情页 HTML
   3. 管理费/托管费/销售服务费   天天基金基金概况页（f10 jbgk）
+  4. 纳指100 篮子权重全表      Slickcharts（只在北京时间 06:00 班抓一次）
 
-输出：data.json / data.js（供 index.html 渲染）、kline_data.js（指数日K，含纳指100 历史拼接）
+输出：data.json / data.js（供 index.html 渲染，另附纳指100 篮子权重块 ndx_basket）、
+     kline_data.js（指数日K，含纳指100 历史拼接）
 
 用法：python scrape.py
 """
@@ -344,13 +346,12 @@ def fetch_us_etf_quotes():
 
 # ---------------------------------------------------------------- 指数当日分时（卡片迷你走势线）
 # A 股/港股统一走 Worker 的 /trends 路由（worker 端代取东财 trends2）：本机不直连东财。
-# 美股六卡（2026-12-08 起弃用东财分时——它对 CF 机房成波封禁、连浏览器直连也按指纹掐）
-# 改从 CNBC ts-api 拉分钟柱；指数卡的线=对应 ETF 柱（QQQ/VOO/DIA：真实指数的分钟级
-# 免费源不存在；ETF 与指数当日走势高度一致，与页面口径相同）。
+# 美股 ETF 三卡（2026-12-08 起弃用东财分时——它对 CF 机房成波封禁、连浏览器直连也按
+# 指纹掐）从 CNBC ts-api 拉分钟柱；指数三卡 2026-12-09 起去分时图（指数与 ETF 当日
+# 走势高度一致，线由 ETF 卡一处承担），烤库只烤 QQQ/VOO/DIA 三条线。
 # 昨收字段（pre）必须与曲线同量纲：
-#   美股全族 -> 被代理 ETF 自己的昨日收盘（sina gb_ 快照 price−change，与烤库行情
-#              同源同拍），绝不能用指数口径的 26454 级数字，否则页面 y 轴被撑爆、
-#              曲线会画成一条直线；
+#   美股 ETF -> 自己的昨日收盘（sina gb_ 快照 price−change，与烤库行情同源同拍），
+#              绝不能拿指数口径的 26454 级数字，否则页面 y 轴被撑爆、曲线画成一条直线；
 #   上证/恒科/南红 -> 实时快照 price - change（与分时同一次快照，同源同量纲）。
 
 
@@ -422,12 +423,12 @@ def fetch_index_minutes(index_quotes=None):
     返回 {名称: {"pre": 昨收（与曲线同量纲）, "pts": [当日分钟价格, …]}}，
     获取失败的项不进结果。序列不足「全天下限」（MIN_PTS）的同样视为失败——
     绝不把上游截断的半截线写进 data.js（烤库在收盘后运行，理应拿到全天序列）。
-    源分工（2026-12-08 定稿）：
-    美股六卡（纳指100/QQQ/标普500/VOO/道琼斯/DIA）全走 CNBC 分钟柱（东财弃用）；
+    源分工（2026-12-09 定稿）：
+    美股 ETF 三键（QQQ/VOO/DIA）走 CNBC 分钟柱（东财弃用）——指数三卡同日起
+      去分时图，烤库不再为它们烤线；
       烤库班次在美东收盘后 15 小时窗内必能拿到 391 根全天柱——CNBC 只回「最近
       15 小时」，超窗后的截断线（缺开盘段）由 MIN_PTS 拦下，沿用上一次烤库值；
-      指数卡线=对应 ETF 柱，昨收基准同样取 ETF 口径（sina gb_ 行的 price−change，
-      与烤库行情同源），绝不能拿指数口径的 26454 级数字怼 QQQ 级曲线；
+      昨收基准取 ETF 口径（sina gb_ 行的 price−change，与烤库行情同源）；
     A 股/港股（上证/创业板/恒生科技）先走腾讯 minute/query 直连（实测最稳，
       港股午休行自动省略），失败再退东财 trends2 经 CF（间歇 520，6 次 × 2 秒重试）；
     南方红利低波50 用沪市 ETF 515450 的分时（腾讯 sh515450 直连 +
@@ -435,11 +436,9 @@ def fetch_index_minutes(index_quotes=None):
     2026-12-03 随卡片改换移除。
     """
     import kline_data
-    # 美股六卡：画线符号与昨收基准来源（基准=对应 ETF 的 sina 快照 price−change）
-    us_symbols = {"纳指100": "QQQ", "QQQ": "QQQ", "标普500": "VOO", "VOO": "VOO",
-                  "道琼斯": "DIA", "DIA": "DIA"}
-    us_pre_from = {"纳指100": "QQQ", "QQQ": "QQQ", "标普500": "VOO", "VOO": "VOO",
-                   "道琼斯": "DIA", "DIA": "DIA"}
+    # 美股 ETF 三键（2026-12-09 起指数三卡去分时图，烤库只烤 QQQ/VOO/DIA 三条线；
+    # 昨收基准=对应 ETF 的 sina 快照 price−change，与曲线同量纲）
+    us_symbols = {"QQQ": "QQQ", "VOO": "VOO", "DIA": "DIA"}
     secids = {"上证指数": "1.000001",
               "创业板指": "0.399006", "恒生科技": "124.HSTECH", "南方红利低波50": "1.515450"}
     tz_codes = {"上证指数": "sh000001", "创业板指": "sz399006", "恒生科技": "hkHSTECH",
@@ -448,16 +447,15 @@ def fetch_index_minutes(index_quotes=None):
     # A 股/沪市 ETF 241（含竞价行）、港股 331。上游偶发吐出截断的半截序列
     #（东财美股归档曾长期只剩 211/391 根，更早还见过 45、200 根；CNBC 超 15 小时
     # 留窗后的截断线约 200 出头——正是半截线），半截线入库会把卡片画成「显示一半」。
-    MIN_PTS = {"纳指100": 375, "QQQ": 375, "标普500": 375, "VOO": 375,
-               "道琼斯": 375, "DIA": 375,
+    MIN_PTS = {"QQQ": 375, "VOO": 375, "DIA": 375,
                "上证指数": 230, "创业板指": 230, "恒生科技": 315, "南方红利低波50": 230}
     index_quotes = index_quotes or {}
     result = {}
-    # ── 美股六卡：CNBC 分钟柱（东财分时 2026-12-08 弃用）─────────────────
+    # ── 美股 ETF 三键：CNBC 分钟柱（东财分时 2026-12-08 弃用；指数三卡同日起去线）──
     for name, symbol in us_symbols.items():
         got = _cnbc_minutes(symbol)
         if got and len(got) >= MIN_PTS.get(name, 5):
-            pq = index_quotes.get(us_pre_from[name]) or {}
+            pq = index_quotes.get(symbol) or {}
             pre = None
             if pq.get("price") is not None and pq.get("change") is not None:
                 pre = round(pq["price"] - pq["change"], 2)
@@ -533,10 +531,86 @@ def write_kline_data():
         print(f"  [警告] 指数日K更新失败（保留旧的 kline_data.js）: {e}")
 
 
+# ---------------------------------------------------------------- 纳指100 篮子权重（Slickcharts，2026-12-09）
+# 教育卡「买入之前，先看清篮子」的数据底座：烤库顺手抓一份成分股权重
+# 全表（Slickcharts 公开页，/%/数字来自纳指交易所官方权重）。
+# 频率闸（2026-12-09 用户定口径）：只在北京时间 06:00 这一班抓、一天
+# 一次——update.yml 的 UTC 22:00 兜底班每天无休，正好落点；其余班次
+# 只沿用旧表、不再发请求。权重整天随股价微调、理事会季度才换名单，
+# 一天一次绰绰有余。表极轻（约百行 ≈ 5KB），入库保持源表原样、不做
+# 公司合并——Alphabet 两类股（GOOGL/GOOG）在表里是两行，怎么在页面上
+# 呈现留给前端。安检（同全站「半截数据不入库」的脾气）：行数 90~115、
+# 权重合计 80~110、首名权重 3~40、首行明显大于末行；哪条不过整表算
+# 失败，沿用上次烤库值，绝不拿半张表充数。
+def fetch_ndx_basket():
+    """抓 Slickcharts 纳指100 权重全表。行结构（2026-12-09 实测）：
+    格0=名次 格1=公司名 格2=代码 格3=权重%。失败抛异常由调用方降级。"""
+    html = fetch("https://www.slickcharts.com/nasdaq100",
+                 referer="https://www.slickcharts.com/")
+    rows = []
+    for tr in re.findall(r"<tr>.*?</tr>", html, re.S):
+        cells = [re.sub(r"<[^>]+>", "", c).strip()
+                 for c in re.findall(r"<td[^>]*>(.*?)</td>", tr, re.S)]
+        if len(cells) < 4 or not re.match(r"^\d+$", cells[0]):
+            continue
+        if not cells[1] or not cells[2]:
+            continue
+        try:
+            w = float(cells[3].rstrip("%").replace(",", ""))
+        except ValueError:
+            continue
+        if not (0 < w <= 100):
+            continue
+        rows.append({"tk": cells[2], "nm": cells[1], "w": w})
+    total = sum(r["w"] for r in rows)
+    if not (rows and 90 <= len(rows) <= 115 and 80 <= total <= 110
+            and 3 <= rows[0]["w"] <= 40 and rows[0]["w"] > rows[-1]["w"] * 2):
+        raise RuntimeError(f"安检不过：{len(rows)} 行，权重合计 {total:.1f}%")
+    bj = datetime.datetime.utcnow() + datetime.timedelta(hours=8)
+    return {
+        "updated": bj.strftime("%Y-%m-%d"),
+        "source": "slickcharts",
+        "sum": round(total, 2),
+        "rows": rows,
+    }
+
+
+def pick_ndx_basket():
+    """按频率闸取当班权重表：北京 06:00 班且今天未抓过才发新请求，
+    其余一律沿用旧表；任何失败都降级为沿用上一张，绝不阻断主流程。
+    去重键 = 上一张表的日期（烤库日）：同日撞班的重复触发不会再抓。"""
+    bj = datetime.datetime.utcnow() + datetime.timedelta(hours=8)
+    today = bj.strftime("%Y-%m-%d")
+    old = {}
+    if os.path.exists(OUT_FILE):
+        try:
+            old = json.load(open(OUT_FILE, encoding="utf-8")).get("ndx_basket") or {}
+        except Exception:  # noqa
+            old = {}
+    if bj.hour != 6:
+        print(f"  纳指100 篮子: 本班不抓（仅北京时间 06:00 班抓），沿用 {old.get('updated') or '旧'}表")
+        return old or None
+    if old.get("updated") == today:
+        print("  纳指100 篮子: 今日已抓过，沿用")
+        return old
+    try:
+        fresh = fetch_ndx_basket()
+        print(f"  纳指100 篮子: {len(fresh['rows'])} 行，权重合计 {fresh['sum']:.1f}%"
+              f"（{fresh['updated']}，Slickcharts）")
+        return fresh
+    except Exception as e:  # noqa
+        print(f"  [警告] 纳指100 篮子抓取失败（沿用 {old.get('updated') or '旧表'}）: {e}")
+        return old or None
+
+
 # ---------------------------------------------------------------- 主流程
 def main():
     start = time.time()
     print(f"[{datetime.datetime.now():%Y-%m-%d %H:%M:%S}] 开始抓取 {len(FUNDS)} 只场外基金...")
+
+    # 纳指100 篮子权重（优先抓：06:00 班的时间窗宝贵，赶在长耗时的基金循环之前；
+    # 其余班次这里只读旧表，零请求）
+    ndx_basket = pick_ndx_basket()
 
     funds = []
     for code, market, ftype, index, company in FUNDS:
@@ -664,6 +738,7 @@ def main():
         "funds": funds,
         "index_quotes": index_quotes,
         "index_minutes": index_minutes,
+        "ndx_basket": ndx_basket,
     }
     # 阶段1 AI 摘要：先取出"上一次"的 data.json 作对比基线（下面马上就被本次数据覆盖）
     old_snapshot = {}
