@@ -434,7 +434,8 @@
   </div>
 
   <!-- AI 摘要：内容来自 ai_summary.js（由 generate_summary.py 每日生成），默认隐藏、有数据才显示。
-       三栏（美股 / A股·港股 / 基金动态）来自 2026-12-10 schema 升级；旧格式单栏文件会因缺 us/cn 字段整卡隐藏 -->
+       两栏（美股 / A股·港股，2026-12-10）：基金申赎/额度由主表格展示，AI 不复读；
+       旧格式或字段异常时整卡隐藏 -->
   <div class="ai-summary" id="ai-summary" style="display:none">
     <div class="ai-head">
       <span class="ai-title" id="ai-summary-title">🤖 今日摘要</span>
@@ -444,7 +445,6 @@
     <div class="ai-headline" id="ai-summary-headline"></div>
     <div><div class="ai-col-title">美股</div><ul id="ai-summary-us"></ul></div>
     <div><div class="ai-col-title">A股 · 港股</div><ul id="ai-summary-cn"></ul></div>
-    <div><div class="ai-col-title">基金动态</div><ul id="ai-summary-funds"></ul></div>
     <div class="ai-caution" id="ai-summary-caution"></div>
   </div>
 
@@ -810,8 +810,8 @@
 (function () {
   const s = window.AI_SUMMARY;
   if (!s || !s.headline) return;
-  const cols = [['ai-summary-us', s.us], ['ai-summary-cn', s.cn], ['ai-summary-funds', s.funds]];
-  if (!cols.every(c => Array.isArray(c[1]))) return;   // 三栏不齐＝旧 schema 文件，整卡隐藏
+  const cols = [['ai-summary-us', s.us], ['ai-summary-cn', s.cn]];
+  if (!cols.every(c => Array.isArray(c[1]))) return;   // 两栏不齐＝旧格式文件，整卡隐藏
   const card = document.getElementById('ai-summary');
   if (!card) return;
   document.getElementById('ai-summary-headline').textContent = s.headline;
