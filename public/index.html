@@ -2352,17 +2352,25 @@ document.querySelectorAll('.chart-block').forEach(block => {
 
 <script>
 /* ── VIX 恐慌温度计（2026-12-09）：与上面两套行情插件不共变量、不共节律 ──
-   实时：CNBC restQuote（.VIX）60 秒一轮，浏览器直连（CORS 全开、国内实测可达；
-   Worker /apquote 现固定三只亚太码，扩码收编后可换成经边缘）。60 秒足够——VIX
-   不是秒级行情，犯不着像报价卡那样高频。
+   实时三腿（2026-12-11）：Worker /apquote?symbols=.VIX（v3.12 放行，边缘代理
+   优先——部分网络的浏览器直连 CNBC 时断时续，www 站实撞 Failed to fetch 而
+   python 直连同刻 200）→ CNBC restQuote 浏览器直连兜底 → 烤库日线收盘价垫底
+  （paintBaked，徽标照实亮「收盘」）。60 秒一轮——VIX 不是秒级行情，够用。
    历史：kline_data.js 烤库的 VIX 日线（Yahoo ^VIX 1990 起），取近 252 个交易日
    收盘现算「1 年分位 + 52 周高低」；烤库未重跑前历史块整块隐藏、只出实时值。
    设计铁律：主视觉状态色跟「档位」走、绝不跟涨跌走（VIX 涨≠好事，跟全站红绿走
-   会反向误读）；两腿全失手保留上一帧；首帧前整条隐藏（同 AI 摘要脾气） */
+   会反向误读） */
 (function () {
   const SNAP_MS = 60000;
+  const SNAP_PROXY = 'https://yingman.chitong-indextracking.xyz/apquote?symbols=.VIX';
   const SNAP_URL = 'https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol' +
     '?requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json&symbols=.VIX';
+  /* Worker 优先、直连兜底（与亚太卡同款 Reduce 链）：两路应答同形状，谁先成用谁 */
+  function fetchJson(urls) {
+    return urls.reduce((chain, u) => chain.catch(() =>
+      fetch(u, { cache: 'no-store' }).then(r => { if (!r.ok) throw 0; return r.json(); })
+    ), Promise.reject());
+  }
   const $ = id => document.getElementById(id);
   const strip = $('vix-strip');
   if (!strip) return;
@@ -2444,25 +2452,39 @@ document.querySelectorAll('.chart-block').forEach(block => {
     chgEl.className = 'vix-chg' + (chg > 0 ? ' up' : chg < 0 ? ' down' : '');
     if (needle) needle.style.left = (Math.max(0, Math.min(80, v)) / 80 * 100).toFixed(2) + '%';
     if (badge) {
-      const open = nyOpen();
+      const open = nyOpen() && !q.baked;   // 烤库垫底=日线收盘口径，即使纽约正处盘中也如实亮「收盘」
       badge.style.display = '';
-      badge.textContent = open ? '实时' : '收盘';
-      badge.className = 'rt-badge ' + (open ? 'open' : 'closed');
+      badge.textContent = (open || q.baked) ? (q.baked ? '收盘' : '实时') : '收盘';
+      badge.className = 'rt-badge ' + ((open && !q.baked) ? 'open' : 'closed');
     }
     paintHist(v);
   }
   function pull() {
-    fetch(SNAP_URL, { cache: 'no-store' })
-      .then(r => { if (!r.ok) throw 0; return r.json(); })
+    fetchJson([SNAP_PROXY, SNAP_URL])   // Worker 边缘（v3.12 放行 .VIX）优先，CNBC 浏览器直连兜底
       .then(j => {
         const it = ((j || {}).FormattedQuoteResult || {}).FormattedQuote || [];
         const q = it.find(x => x.symbol === '.VIX');
+        if (!q) throw 0;   // 应答里没有 .VIX（如 v3.12 未部署：旧 Worker 照常回三亚太码）＝本腿失败，链上下一腿
         const last = parseFloat(String(q && q.last || '').replace(/,/g, ''));
         const chg = parseFloat(q && q.change), pct = parseFloat(q && q.change_pct);
         if (!isFinite(last) || last <= 0) return;
         paint({ last: last, chg: isFinite(chg) ? chg : 0, pct: isFinite(pct) ? pct : 0 });
       })
-      .catch(() => { /* 两腿失手：曲线与数字保留上一帧，下一轮自会续上 */ });
+      .catch(paintBaked);   // 两腿皆断（部分网络直连 CNBC 时断时续）：烤库日线收盘价垫底，板块不再整卡消失
+  }
+  /* 烤库垫底腿：kline_data.js 的 VIX 日线最后一根收盘 + 前一根收盘算日涨跌。
+     实时腿一旦恢复，60 秒后的 paint 用真快照原样覆盖，无需记状态。win 里只
+     读全局 KLINE_DATA，IIFE 启动后新烤库也要下次刷新才进来——可接受，本腿
+     的目标只是「卡必须在」，不是追平实时 */
+  function paintBaked() {
+    try {
+      const rows = (window.KLINE_DATA || {})['VIX'] || [];
+      const c = r => (Array.isArray(r) ? r[2] : (r && r.c));
+      const last = c(rows[rows.length - 1]), prev = c(rows[rows.length - 2]);
+      if (!(isFinite(last) && last > 0)) return;
+      const chg = isFinite(prev) ? last - prev : 0;
+      paint({ last: last, chg: chg, pct: isFinite(prev) && prev ? chg / prev * 100 : 0, baked: 1 });
+    } catch (e) { /* kline 缺 VIX 序列（极旧 data）：保持整卡隐藏 */ }
   }
   pull();
   setInterval(pull, SNAP_MS);
