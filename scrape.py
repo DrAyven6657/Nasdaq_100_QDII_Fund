@@ -748,14 +748,6 @@ def main():
         "index_minutes": index_minutes,
         "qqq_holdings": qqq_holdings,
     }
-    # 阶段1 AI 摘要：先取出"上一次"的 data.json 作对比基线（下面马上就被本次数据覆盖）
-    old_snapshot = {}
-    if os.path.exists(OUT_FILE):
-        try:
-            old_snapshot = json.load(open(OUT_FILE, encoding="utf-8"))
-        except Exception:
-            old_snapshot = {}   # 旧文件损坏按无历史处理：只影响摘要，不影响数据
-
     payload = json.dumps(out, ensure_ascii=False, indent=2)
     with open(OUT_FILE, "w", encoding="utf-8") as f:
         f.write(payload)
@@ -766,14 +758,6 @@ def main():
 
     # 指数日K（供 K线图加载）
     write_kline_data()
-
-    # 每日 AI 摘要（阶段1）：diff 交给 LLM；任何失败只降级、沿用旧摘要，绝不阻断抓数
-    #（generate_summary.main 内部已吞异常，这里再兜一层双保险）
-    try:
-        import generate_summary
-        generate_summary.main(old_snapshot, out)
-    except Exception as e:  # noqa
-        print(f"  [AI摘要] 未执行：{e}")
 
     # 简要汇总
     ok = sum(1 for x in funds if x["nav"])
