@@ -2088,7 +2088,9 @@ document.querySelectorAll('.chart-block').forEach(block => {
      整条线错裁成只剩下午半截，绝不能用它与快照日期比对。
    两条腿全失手：数字与曲线保留上一帧；收盘/周末显示最近交易日全天线。
    千分位陷阱：快照 last 自带逗号（"59,989.09"），parseFloat 会在逗号处截断，
-   必须先去逗号——QQQ/VOO 两百多级的报价碰不到千分位，所以美股卡那次没踩到 */
+   必须先去逗号——QQQ/VOO 两百多级的报价碰不到千分位，所以美股卡那次没踩到。
+   change 同样带逗号（"+1,370.70"）：2026-12-14 日经四位数涨跌额实撞，卡上显示
+   +1.00（last 去了逗号、change 漏了），连 pre=last−chg 的昨收虚线都被带歪 */
 (function () {
   const SNAP_MS = 5000, BARS_MS = 60000;
   const AP_PROXY = 'https://yingman.chitong-indextracking.xyz/';   // /apquote /apchart（Worker v3.7）
@@ -2141,7 +2143,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
     ), Promise.reject());
   }
 
-  /* 快照 5 秒一轮：竖线分隔一次拉三只；CNBC 的 last 自带千分位逗号，先去再 parseFloat */
+  /* 快照 5 秒一轮：竖线分隔一次拉三只；CNBC 的 last/change 自带千分位逗号，先去再 parseFloat */
   function pullQuotes() {
     fetchJson([AP_PROXY + 'apquote', SNAP_FALLBACK]).then(j => {
       const rows = (j && j.FormattedQuoteResult && j.FormattedQuoteResult.FormattedQuote) || [];
@@ -2149,7 +2151,8 @@ document.querySelectorAll('.chart-block').forEach(block => {
         const c = cards.find(x => x.code === r0.symbol);
         if (!c) return;
         const last = parseFloat(String(r0.last || '').replace(/,/g, ''));
-        const chg = parseFloat(r0.change), pct = parseFloat(r0.change_pct);
+        const chg = parseFloat(String(r0.change || '').replace(/,/g, ''));
+        const pct = parseFloat(String(r0.change_pct || '').replace(/,/g, ''));
         if (!isFinite(last) || last <= 0) return;
         c.quote = {
           last: last,
