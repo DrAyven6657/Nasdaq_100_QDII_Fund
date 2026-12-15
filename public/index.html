@@ -1756,7 +1756,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
   // 腾讯 minute/query 的 data[代码].data.data=[“0930 价 量 额”,…]（日期在旁路 data.date）。
   // 返回 { pts: 点位序列, day: 行自带的交易日（YYYY-MM-DD，取不到为空串），
   //        tail: 最后一行的北京时钟分钟（0-1439，认不出为 NaN）——供「线尾时刻体检」对表,
-  //        pre: 接口自带的 preClose（东财两族才有；tencent 形态为 NaN）——今天线画虚线用 }
+  //        pre: 接口自带的 preClose（东财两族=d.preClose/prePrice；腾讯=qt 块[4]）——画虚线用 }
   // 日期是换日体检判旧的铁证（见 minutePull），行尾时刻是「半截冻结线」的铁证（见 tailFresh）。
   function parseTrends(j, m) {
     const d = (j && j.data) || {};
@@ -1770,7 +1770,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
       if (/^\d{3,4}$/.test(tk)) return +tk.slice(0, -2) * 60 + +tk.slice(-2);
       return NaN;
     };
-    let day = '', tail = NaN, lastRow = '';
+    let day = '', tail = NaN, lastRow = '', tkPre = NaN;   // tkPre=腾讯 qt 块自带的昨收（同应答同源）
     if (Array.isArray(d.trends)) {
       if (d.trends.length) { lastRow = d.trends[d.trends.length - 1]; day = rowDay(lastRow); tail = rowMin(lastRow); }
       d.trends.forEach(row => {
@@ -1794,9 +1794,14 @@ document.querySelectorAll('.chart-block').forEach(block => {
         lastRow = row;
       });
       if (lastRow) tail = rowMin(lastRow);
+      // 腾讯形态昨收：同一应答的 qt 块自带（[1]名称 [3]现价 [4]昨收）——与曲线同 pull、
+      // 同日、同量纲，收盘后不过期；东财形态仍在 d.preClose / d.prePrice 取
+      const qtk = (d[m.tcode].qt || {})[m.tcode] || [];
+      const tp = parseFloat(qtk[4]);
+      if (isFinite(tp) && tp > 0) tkPre = tp;
     }
     const pc = (typeof d.preClose === 'number' && d.preClose > 0) ? d.preClose
-      : (typeof d.prePrice === 'number' && d.prePrice > 0) ? d.prePrice : NaN;
+      : (typeof d.prePrice === 'number' && d.prePrice > 0) ? d.prePrice : tkPre;
     return { pts: out, day: day, tail: tail, pre: pc };
   }
   // 「线尾时刻体检」（2026-11-30 新增）：链上任一级吐回的分时，最后一行自带北京时钟。
@@ -2016,6 +2021,7 @@ document.querySelectorAll('.chart-block').forEach(block => {
             sparkHint(m.sparkId, false);   // 整线画成功：撤掉「分时源受阻」提示
             window.__SPARK_LEN[m.sparkId] = pts.length;
             window.__SPARK_PTS[m.sparkId] = pts;
+            if (sameDayPre && isFinite(ref)) window.__SPARK_PRE[m.sparkId] = ref;   // 5 秒尾点盖写共用同日基准
             m.__day = parsed.day || '';
           }
           // tq 卡（现无，分支空转）：快照通道每分钟都在刷价格数字，这里只在快照
