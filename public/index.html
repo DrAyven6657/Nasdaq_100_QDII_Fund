@@ -227,6 +227,10 @@
   .quote-dot.n225 { background: #e11d48; }
   .quote-dot.ks11 { background: #ea580c; }
   .quote-dot.twii { background: #8b5cf6; }
+  /* 美国指数条卡容器（2026-12-16）：桌面完全透明，三卡照旧直接参与 .quotes
+     网格；≤720px 媒体块里变身一张三行条卡 */
+  .us-idx { display: contents; }
+
   /* 指数日K线 */
   .kline-title { font-size: 15px; font-weight: 700; margin: 18px 0 10px; }
   .kline-note { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 8px; }
@@ -258,23 +262,75 @@
   @media (max-width: 720px) {
     header h1 { font-size: 18px; }
     table { font-size: 12px; }
-    .quotes { grid-template-columns: 1fr; }
-    .quote-card { grid-column: 1 / -1; }
-    .quote-price { font-size: 19px; }
-    .quote-chart { width: 165px; }
+    /* 行情卡带两列（2026-12-16 美化：zone 标题/说明行/指数条卡通栏，其余两列） */
+    .quotes, .quotes-band { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .zone-head, .zone-note { grid-column: 1 / -1; min-width: 0; }
+    /* 美国三张纯数字指数卡 → 一张三行条卡（行间虚线分隔，时间戳藏掉防重复） */
+    .us-idx { grid-column: 1 / -1; display: block; background: var(--card);
+      border: 1px solid var(--border); border-radius: 10px; padding: 1px 14px; }
+    .us-idx .quote-card { border: 0; background: none; border-radius: 0; padding: 9px 0; }
+    .us-idx .quote-card + .quote-card { border-top: 1px dashed var(--border); }
+    .us-idx .quote-main { display: flex; align-items: baseline; gap: 10px; }
+    .us-idx .quote-name { flex: 1; white-space: nowrap; font-size: 12px; }
+    .us-idx .quote-price { font-size: 14.5px; }
+    .us-idx .quote-change { font-size: 11px; }
+    .us-idx .rt-ny { display: none; }
+    /* 带分时图的卡：文字在上、图通栏压卡底；时钟徽标放不下换行、不再被右缘裁切 */
+    /* 纵向卡片必须撤掉桌面三列的定高与居中对齐，否则内容叠进下一行 */
+    .quote-card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start;
+      gap: 2px; padding: 10px 12px 8px; height: auto; min-width: 0; }
+    .quote-price { font-size: 18px; }
+    .quote-change { flex-wrap: wrap; row-gap: 2px; min-width: 0; }
+    .quote-chart { width: 100%; }
+    .spark { width: 100%; height: 54px; }
+    .spark-axis { width: 100%; }
+    /* 单行化参数包（2026-12-16 二轮）：名称+徽标同行、灰字降档、卡高统一节奏。
+       注意 quote-name 基础是 flex-wrap:wrap（徽标掉行元凶），这里必须收回 */
+    .quote-name { flex-wrap: nowrap; font-size: 12.5px; white-space: nowrap; overflow: hidden; }
+    /* 徽标基础样式由实时插件运行时注入（document 后位，同特异性必胜），这里
+       提特异性加 !important 才压得住（先例见 133 行 .name 的 !important） */
+    .quote-name .rt-badge { font-size: 10px !important; padding: 1px 6px !important; flex: none; }
+    .quote-price { font-size: 17px; }
+    .quote-price.wait { font-size: 12px; }
+    .quote-change { font-size: 11.5px; }
+    .quotes-band > .quote-card { min-height: 148px; }
+    @media (max-width: 480px) {
+      /* 390 真机：双列卡内宽 ~145px（内容区 341 − 滚动条 17），最挤的一行是
+         「● QQQ 纳指100ETF 夜盘」＝8+7+96+7+2+29=148.8，超 3.8px——
+         组合拳：行距 7→5、名称 11.5→11px（雅黑下省 ~4px）、徽标左距 2→0，
+         状态点藏掉（注入样式的 ::before ~10px），名称行内稳稳同行 */
+      .quote-name { font-size: 11px; gap: 5px; }
+      .quote-name .rt-badge { font-size: 9.5px !important; padding: 1px 4px !important; }
+      .quote-name .rt-badge::before { display: none !important; margin-left: 0 !important; }
+      .quote-price { font-size: 16px; }
+      .quote-card { padding: 10px 10px 8px; }   /* 390 双列再收 4px 内距，名称+徽标能同行 */
+    }
     .chart-wrap { height: 340px; }
-    /* 手机端：额度表改卡片式，避免横向溢出 */
+    /* 手机端：额度表改卡片式，避免横向溢出。2026-12-16 重排：原来每格贴标签
+       竖排 8 行、一张卡近 260px 高；改为「名称通栏 + 其余信息两两成行」的
+       网格卡，高度约砍半：名称 → 代码|指数 → 净值|近1年 → 状态|额度 →
+       误差|费率。行间不画分隔线，靠两列对齐自然分组 */
     .table-wrap { border: 0; border-radius: 0; background: none; overflow: visible; }
     thead { display: none; }
-    tbody tr { display: block; background: var(--card); border: 1px solid var(--border); border-radius: 10px;
-      padding: 6px 12px; margin-bottom: 8px; }
-    tbody td { display: flex; justify-content: space-between; align-items: center; gap: 12px;
-      padding: 4px 0; border-bottom: 0; white-space: normal; text-align: right; }
-    tbody td::before { content: attr(data-label); color: var(--muted); font-size: 11px; }
-    tbody td.name { display: block; padding: 4px 0 6px; font-size: 13px; }
+    tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; align-items: center;
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 11px 14px 9px; margin-bottom: 10px; }
+    tbody td { display: flex; justify-content: space-between; align-items: baseline; gap: 10px;
+      padding: 4px 0; border-bottom: 0; white-space: normal; text-align: right; flex-wrap: wrap; }
+    tbody td::before { content: attr(data-label); flex: none; color: var(--muted); font-size: 11px; }
+    /* 近1年收益条拉伸到整格宽，不再按内容缩一小截（桌面表格 td 非 flex，不受影响） */
+    tbody td .ret-bar-wrap { flex: 1 1 auto; }
+    /* 净值/费率格里的附属小字（净值日期、申购费）整行落到数字下方，右对齐 */
+    tbody td > .muted { flex: 1 1 100%; text-align: right; }
+    tbody td[data-label="单位净值"] { font-weight: 600; }
+    tbody td.name { grid-column: 1 / -1; display: block; text-align: left; font-size: 13.5px;
+      line-height: 1.5; padding: 1px 0 8px; margin-bottom: 3px;
+      border-bottom: 1px dashed var(--border); }
     tbody td.name::before { content: none; }
-    tr.group-row { padding: 4px 12px; margin-bottom: 8px; }
-    tr.group-row td { display: block; padding: 2px 0; }
+    /* 分组行退化为小节标题，不再占一张卡的视觉重量 */
+    tr.group-row { display: block; background: none; border: 0; border-radius: 0;
+      padding: 0; margin: 2px 0 6px; }
+    tr.group-row td { display: block; padding: 0; font-size: 12px; color: var(--muted); }
   }
   footer a { color: var(--accent-soft); text-decoration: none; }
   .dca-btn { background: var(--accent); border: 1px solid var(--accent); color: #fff;
@@ -386,11 +442,138 @@
   .vix-hist-cap { display: flex; justify-content: space-between; gap: 12px; font-size: 11px;
     color: var(--muted); font-variant-numeric: tabular-nums; margin-top: 2px; }
   @media (max-width: 760px) { .vix-hist { width: 100%; } .vix-chart { width: 100%; } }
+  /* ≤720 VIX 通栏收紧 + 折行（2026-12-16 二轮）：基础 .vix-* 全部声明在本表
+     后段，覆盖必须放在它们之后才赢得级联（放前面的 720 块里是死规则）——
+     收内距、放行换行、走势图 flex-basis 100% 独占整行（宽度确定后 SVG 跟随） */
+  @media (max-width: 720px) {
+    .vix-strip { padding: 10px 14px 12px; gap: 8px 20px; flex-wrap: wrap; }
+    .vix-main { min-width: 0; }
+    .vix-chart { height: 76px; }
+    .vix-hist { min-width: 0; flex: 1 1 100%; }
+  }
+
+  /* ═══ v2 改版（2026-12-16）：左侧板块菜单 · 单页三板块 ═══
+     菜单展开 200px 文字菜单；收起 56px 图标栏（悬停浮出名称，状态记忆 localStorage）。
+     窄屏 ≤760px 退化为抽屉：左上 ☰ 唤出、遮罩点击关闭。
+     板块显隐由 body[data-sec] 决定；板块三内部「K线复盘/定投模拟」双页签由
+     body[data-sub] 决定。kline_data.js 改懒加载（路由脚本在文件末尾）。 */
+  :root { --side-w: 200px; --side-w-c: 56px; }
+  body { padding-left: calc(var(--side-w) + 16px); transition: padding-left .18s ease; }
+  body.side-collapsed { padding-left: calc(var(--side-w-c) + 16px); }
+  .side { position: fixed; z-index: 60; top: 0; bottom: 0; left: 0; width: var(--side-w);
+    background: var(--card); border-right: 1px solid var(--border); overflow: auto;
+    display: flex; flex-direction: column; gap: 6px; padding: 14px 10px;
+    transition: width .18s ease, transform .18s ease; }
+  body.side-collapsed .side { width: var(--side-w-c); }
+  .side-collapse { align-self: flex-end; width: 30px; height: 30px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--card-2); color: var(--muted); cursor: pointer;
+    font-size: 14px; line-height: 1; flex: none; transition: all .15s; }
+  .side-collapse:hover { border-color: var(--accent); color: var(--accent); }
+  .side-item { position: relative; display: flex; align-items: center; gap: 10px; width: 100%;
+    padding: 11px 12px; border-radius: 10px; border: 1px solid transparent; background: none;
+    cursor: pointer; color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap;
+    text-align: left; font-family: inherit; transition: all .15s; }
+  .side-item .ic { font-size: 17px; flex: none; width: 22px; text-align: center; }
+  .side-item .lb { overflow: hidden; text-overflow: ellipsis; }
+  body.side-collapsed .side-item { padding: 11px 0; justify-content: center; }
+  body.side-collapsed .side-item .lb { display: none; }
+  body.side-collapsed .side-collapse { align-self: center; }
+  .side-item:hover { background: var(--card-2); color: var(--text); }
+  .side-item.active { background: var(--accent-soft); border-color: var(--accent); color: #fff; }
+  /* 收起态的悬停名称浮牌（只挂图标栏，不占布局） */
+  body.side-collapsed .side-item::after { content: attr(data-tip); position: absolute;
+    left: calc(100% + 12px); top: 50%; transform: translateY(-50%);
+    background: var(--strong); color: var(--bg); font-size: 12px; font-weight: 600;
+    padding: 4px 10px; border-radius: 6px; white-space: nowrap; opacity: 0;
+    pointer-events: none; transition: opacity .12s; z-index: 80; }
+  body.side-collapsed .side-item:hover::after { opacity: 1; }
+  /* 顶部唤出按钮：只有抽屉态才显示（≤760px） */
+  .mbtn { display: none; }
+  /* 三板块显隐：默认全隐，路由脚本按 body[data-sec] 放行其一 */
+  .page { display: none; }
+  body[data-sec="monitor"] #sec-monitor,
+  body[data-sec="fund"]    #sec-fund,
+  body[data-sec="kline"]   #sec-kline { display: block; }
+  /* 板块三内部小页签：K线复盘 / 定投模拟 */
+  .subtabs { display: inline-flex; gap: 6px; margin: 0 0 14px; }
+  .subtabs button { border: 1px solid var(--border); background: var(--card); color: var(--muted);
+    padding: 6px 16px; border-radius: 16px; cursor: pointer; font-size: 13px; font-weight: 600;
+    font-family: inherit; transition: all .15s; }
+  .subtabs button:hover { border-color: var(--accent); color: var(--accent); }
+  .subtabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #sub-dca { display: none; }
+  body[data-sub="kline"] #sub-dca { display: none; }
+  body[data-sub="kline"] #sub-kline { display: block; }
+  body[data-sub="dca"] #sub-dca { display: block; }
+  body[data-sub="dca"] #sub-kline { display: none; }
+  /* K线图块 newly added 的开高低收信息行（kline 页同款） */
+  .chart-sub { font-size: 12px; color: var(--muted); margin: 2px 0 6px; font-variant-numeric: tabular-nums; }
+  .chart-sub b { color: var(--text); font-weight: 600; }
+  /* 懒加载提示条 */
+  .block-loading { background: var(--card); border: 1px dashed var(--border); border-radius: 10px;
+    padding: 36px 20px; text-align: center; color: var(--muted); font-size: 13px; margin-bottom: 16px; }
+  /* 工具栏「定投模拟」由 <a> 改 <button>（v2：改为页内跳板块，不再外链） */
+  button.dca-btn { cursor: pointer; font-family: inherit; }
+  /* ── #sub-dca 定投模拟（原 dca.html 样式迁入，加 #sub-dca 前缀防撞名）── */
+  #sub-dca .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px 18px; margin-bottom: 14px; }
+  #sub-dca .ctl { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: flex-end; }
+  #sub-dca .ctl .fld { display: flex; flex-direction: column; gap: 4px; }
+  #sub-dca .ctl .fld > span { font-size: 12px; color: var(--muted); font-weight: 600; }
+  #sub-dca select, #sub-dca input {
+    border: 1px solid var(--border); background: var(--card); color: var(--text);
+    padding: 6px 9px; border-radius: 8px; font-size: 13px; outline: none; font-family: inherit; }
+  #sub-dca select:focus, #sub-dca input:focus { border-color: var(--accent); }
+  #sub-dca input[type=number] { width: 110px; }
+  #run { border: 1px solid var(--accent); background: var(--accent); color: #fff;
+    padding: 6px 14px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600;
+    font-family: inherit; transition: all .15s; }
+  #run:hover { filter: brightness(1.18); }
+  #idx-hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  #stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  #stats .stat { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
+    padding: 12px 14px; }
+  #stats .lbl { font-size: 12px; color: var(--muted); }
+  #stats .val { font-size: 20px; font-weight: 700; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  #stats .val.up { color: var(--up); } #stats .val.down { color: var(--down); }
+  #chart { height: 430px; }
+  #sub-dca .note { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  #msg { padding: 14px 16px; border-radius: 8px; font-size: 13px; margin-bottom: 14px; display: none; }
+  #msg.err { background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; }
+  #msg.wait { background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; }
+  html.dark #msg.err { background: rgba(220,38,38,.14); border-color: rgba(248,113,113,.40); color: #fca5a5; }
+  html.dark #msg.wait { background: rgba(37,99,235,.16); border-color: rgba(96,165,250,.40); color: #93c5fd; }
+  @media (max-width: 720px) { #sub-dca .ctl { gap: 10px 16px; } #chart { height: 320px; } }
+  /* ── 窄屏抽屉（≤760px）：侧栏滑出隐藏，☰ 唤出，遮罩关闭。
+     点 ☰ 直接出完整菜单（2026-12-16 应要求压回一版）：桌面记住的「收起」态
+     side-collapsed 在窄屏一概作废——否则 56px 无字图标条会顶替菜单弹出，
+     还要点一下图标才展开；这里把它对宽度/条目/浮牌的影响全部中和，
+     《收起钮只在桌面有意义，抽屉里藏掉 */
+  @media (max-width: 760px) {
+    body, body.side-collapsed { padding-left: 16px; }
+    .side, body.side-collapsed .side { width: 78vw; max-width: 260px; transform: translateX(-100%);
+      box-shadow: 0 10px 40px rgba(0,0,0,.25); }
+    body.side-open .side, body.side-collapsed.side-open .side { transform: none; }
+    .side .side-item, body.side-collapsed .side-item { padding: 11px 12px; justify-content: flex-start; }
+    body.side-collapsed .side-item .lb { display: block; }
+    body.side-collapsed .side-item::after { display: none; }
+    .side .side-collapse { display: none; }   /* 抽屉里没有「收起」概念，只认 ☰ 和遮罩 */
+    .mbtn { display: inline-flex; align-items: center; justify-content: center;
+      width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text); cursor: pointer; font-size: 16px;
+      flex: none; }
+    .mbtn:hover { border-color: var(--accent); color: var(--accent); }
+  }
+  .side-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 55;
+    opacity: 0; pointer-events: none; transition: opacity .18s; }
+  @media (max-width: 760px) { body.side-open .side-backdrop { opacity: 1; pointer-events: auto; } }
+  @media (min-width: 761px) { .side-backdrop { display: none; } }
 </style>
 </head>
 <body>
 <div class="container">
   <header>
+    <button class="mbtn" id="side-open" type="button" aria-label="唤出菜单" title="唤出菜单">☰</button>
     <div>
       <h1>指数罗盘</h1>
     </div>
@@ -411,6 +594,16 @@
     <span class="cap">全球时段</span>
   </div>
 
+  <!-- ── v2 改版：左侧板块菜单（单页三板块切换；显隐规则见 CSS 尾注，路由脚本在文件末尾）── -->
+  <aside class="side" id="side" aria-label="板块菜单">
+    <button class="side-collapse" id="side-collapse" type="button" title="收起菜单">«</button>
+    <button class="side-item active" data-sec="monitor" data-tip="行情监控" type="button"><span class="ic">📊</span><span class="lb">行情监控</span></button>
+    <button class="side-item" data-sec="fund" data-tip="基金额度" type="button"><span class="ic">💰</span><span class="lb">基金额度</span></button>
+    <button class="side-item" data-sec="kline" data-tip="K线与定投" type="button"><span class="ic">📈</span><span class="lb">K线与定投</span></button>
+  </aside>
+  <div class="side-backdrop" id="side-backdrop"></div>
+
+  <section class="page" id="sec-monitor" aria-label="行情监控">
   <div class="quotes quotes-band">
     <div class="zone-head zone-us"><i></i>美国</div>
     <!-- 说明行收短（2026-12-09，冬令/夏令具体时刻挪进悬停提示——开闭市状态
@@ -420,7 +613,10 @@
          标普500/道琼斯），下排三张对应 ETF 卡（QQQ/VOO/DIA），列内上下配对。
          指数三卡不带分时图（12-09 曾去图、12-10 短暂改镜像、2026-12-11 定稿
          彻底撤下——镜像与下排 ETF 卡像素级重复，纯数字卡更清爽）；线只由
-         ETF 卡承担=各自 CNBC 分钟柱。轴刻度由公共图区脚本换算（data-mkt="us"）。 -->
+         ETF 卡承担=各自 CNBC 分钟柱。轴刻度由公共图区脚本换算（data-mkt="us"）。
+         2026-12-16：三张指数卡套一层 .us-idx——桌面 display:contents 照旧参与
+         网格；≤720px 合并成一张三行条卡（规则见 ≤720 媒体块）。 -->
+    <div class="us-idx">
     <div class="quote-card" data-idx="纳指100">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot ndx"></span>纳斯达克100</div>
@@ -445,6 +641,7 @@
         <div class="quote-change" id="change-dji"></div>
       </div>
     </div>
+    </div><!-- /.us-idx -->
     <!-- QQQ/VOO/DIA 全天候 ETF 卡（2026-12-08 新增）——美股 23 小时四段（盘前/
          盘中/盘后/夜盘）报价全程走表，延长时段涨跌幅=与最近一次正式收盘比，
          徽标显示当前所处阶段（盘中绿「实时」，其余黄底阶段名，周末灰「收盘」）；
@@ -493,7 +690,7 @@
         <div class="quote-name"><span class="quote-dot vix-dot"></span>恐慌指数 VIX<span class="rt-badge closed" id="vix-badge" style="display:none"></span><span class="vix-pill" id="vix-pill">—</span></div>
         <div class="vix-row"><span class="vix-price" id="vix-price">获取中</span><span class="vix-chg" id="vix-chg"></span></div>
         <div class="vix-cap">CBOE 波动率指数 · 美股未来 30 日隐含波动（年化口径）</div>
-        <div class="vix-note" id="vix-note">—</div>
+        <div class="vix-note" id="vix-note" style="display:none">—</div>
       </div>
       <div class="vix-hist" id="vix-hist">
         <div class="vix-chart-wrap">
@@ -624,7 +821,9 @@
     </div>
     <div class="qh-grid" id="qh-grid"></div>
   </section>
+  </section>
 
+  <section class="page" id="sec-fund" aria-label="基金额度">
   <div class="tnote"><b>代销额度</b>＝第三方渠道（天天基金等）单日限购额；QDII 净值滞后 T+1/T+2；暂停申购的基金不显示额度、无法买入。</div>
   <div class="toolbar">
     <span class="grp">
@@ -635,7 +834,7 @@
       <button data-filter="idx" data-val="纳指科技">纳指科技</button>
     </span>
     <span class="grp">
-      <a class="dca-btn" href="dca.html">📈 定投模拟</a>
+      <button class="dca-btn" id="goto-dca" type="button" title="跳转到「K线与定投」板块的定投模拟">📈 定投模拟</button>
     </span>
     <span class="meta" id="updated"></span>
   </div>
@@ -658,7 +857,14 @@
       <tbody></tbody>
     </table>
   </div>
+  </section>
 
+  <section class="page" id="sec-kline" aria-label="K线与定投">
+    <div class="subtabs" id="subtabs">
+      <button data-sub="kline" class="active" type="button">📈 K线复盘</button>
+      <button data-sub="dca" type="button">💰 定投模拟</button>
+    </div>
+    <div id="sub-kline">
   <div class="kline-title" id="kline-title">指数日K线<span class="kline-note" id="kline-note"></span></div>
   <div class="kline-tabs" id="kline-tabs" style="display:none">
     <button data-idx="纳指100" class="active">纳斯达克100</button>
@@ -667,6 +873,7 @@
     <button data-idx="上证指数">上证指数</button>
     <button data-idx="创业板指">创业板指</button>
     <button data-idx="恒生科技">恒生科技</button>
+    <button data-idx="VIX">恐慌指数VIX</button>
   </div>
   <div class="chart-block" data-idx="纳指100">
     <div class="chart-head">
@@ -681,6 +888,7 @@
       </span>
       <span class="range" id="range-纳指100"></span>
     </div>
+    <div class="chart-sub" id="info-纳指100"></div>
     <div class="chart-wrap" id="wrap-纳指100"></div>
   </div>
   <div class="chart-block" data-idx="标普500">
@@ -696,6 +904,7 @@
       </span>
       <span class="range" id="range-标普500"></span>
     </div>
+    <div class="chart-sub" id="info-标普500"></div>
     <div class="chart-wrap" id="wrap-标普500"></div>
   </div>
   <div class="chart-block" data-idx="道琼斯">
@@ -711,6 +920,7 @@
       </span>
       <span class="range" id="range-道琼斯"></span>
     </div>
+    <div class="chart-sub" id="info-道琼斯"></div>
     <div class="chart-wrap" id="wrap-道琼斯"></div>
   </div>
   <div class="chart-block" data-idx="上证指数">
@@ -726,6 +936,7 @@
       </span>
       <span class="range" id="range-上证指数"></span>
     </div>
+    <div class="chart-sub" id="info-上证指数"></div>
     <div class="chart-wrap" id="wrap-上证指数"></div>
   </div>
   <div class="chart-block" data-idx="创业板指">
@@ -741,6 +952,7 @@
       </span>
       <span class="range" id="range-创业板指"></span>
     </div>
+    <div class="chart-sub" id="info-创业板指"></div>
     <div class="chart-wrap" id="wrap-创业板指"></div>
   </div>
   <div class="chart-block" data-idx="恒生科技">
@@ -756,17 +968,88 @@
       </span>
       <span class="range" id="range-恒生科技"></span>
     </div>
+    <div class="chart-sub" id="info-恒生科技"></div>
     <div class="chart-wrap" id="wrap-恒生科技"></div>
   </div>
+  <!-- VIX 图块：原独立页 kline.html 的第四块（v2 合并进来，样式/ID 与其余六块同构） -->
+  <div class="chart-block" data-idx="VIX">
+    <div class="chart-head">
+      <span class="chart-title">恐慌指数 VIX</span>
+      <span class="chart-price" id="price-VIX">—</span>
+      <span class="chart-chg" id="chg-VIX">—</span>
+      <span class="legend">
+        <span><i style="background:#f59e0b"></i>MA5 <b id="ma5-VIX">—</b></span>
+        <span><i style="background:#7c3aed"></i>MA20 <b id="ma20-VIX">—</b></span>
+        <span><i style="background:#db2777"></i>MA50 <b id="ma50-VIX">—</b></span>
+        <span><i style="background:#0d9488"></i>MA200 <b id="ma200-VIX">—</b></span>
+      </span>
+      <span class="range" id="range-VIX"></span>
+    </div>
+    <div class="chart-sub" id="info-VIX"></div>
+    <div class="chart-wrap" id="wrap-VIX"></div>
+  </div>
+    </div><!-- /#sub-kline -->
 
-  <footer>
-    数据来源：天天基金，每日自动更新 · 仅场外 A 类份额 · <a href="kline.html">指数日K线</a> · <a href="dca.html">定投模拟</a>
-  </footer>
+    <div id="sub-dca">
+      <!-- ── 定投模拟（原独立页 dca.html v2 整体迁入；id 保持原名，数据走懒加载，
+           年份下拉在 kline_data.js 就绪后由文件末尾 __dcaBoot() 填充）── -->
+      <div class="msg" id="msg"></div>
+
+      <div class="card">
+        <div class="ctl">
+          <span class="fld"><span>指数</span>
+            <select id="idx">
+              <option value="纳指100">纳斯达克100</option>
+              <option value="标普500">标普500</option>
+              <option value="上证指数">上证指数</option>
+              <option value="红利低波50">南方红利低波50（含分红）</option>
+            </select>
+          </span>
+          <span class="fld"><span>每次投入（元）</span><input id="amount" type="number" min="1" step="100" value="1000"></span>
+          <span class="fld"><span>频率</span>
+            <select id="freq">
+              <option value="month" selected>每月</option>
+              <option value="biweek">每两周</option>
+              <option value="week">每周</option>
+              <option value="day">每日（每个交易日）</option>
+            </select>
+          </span>
+          <span class="fld" id="day-fld"><span>每月扣款日（遇休市顺延）</span>
+            <select id="day">
+              <option value="1">1 日</option>
+              <option value="8" selected>8 日</option>
+              <option value="15">15 日</option>
+              <option value="22">22 日</option>
+            </select>
+          </span>
+          <span class="fld" id="divmode-fld"><span>分红方式</span>
+            <select id="divmode">
+              <option value="reinvest" selected>红利再投资（默认）</option>
+              <option value="cash">现金分红（不再生息）</option>
+            </select>
+          </span>
+          <span class="fld"><span>起始年份</span><select id="y-from"></select></span>
+          <span class="fld"><span>结束年份</span><select id="y-to"></select></span>
+          <span class="fld"><span>&nbsp;</span><button id="run">开始模拟</button></span>
+        </div>
+        <div id="idx-hint"></div>
+      </div>
+
+      <div class="stats" id="stats" style="display:none"></div>
+
+      <div class="card" id="chart-card" style="display:none">
+        <div id="chart"></div>
+        <div class="note">「假如起点一次全买」是对照线：把你整个区间计划投入的钱（每次金额 × 期数）在第一天全部买入、之后不动。两条线对比 = 同样的钱「分批进场 vs 一把梭」谁更划算。四个选项里，纳指100 / 标普500 / 上证指数按指数收盘价模拟，不含成分股股息。「南方红利低波50」（008163，场外 A 类，数据自基金成立起）按基金净值模拟：默认「红利再投资」用复权净值（分红已再投，效果≈跟踪指数的全收益再扣基金费用）；选「现金分红」则每期分红按当日在册份额（不含当日新买入）发现金、不再生息，期末资产 = 持仓市值 + 现金池，对照线同样分红入池。基金净值已含费用与分红，但历史比指数短。纳指100 在 2014-02-18 前为 QQQ 复权价折算拼接，仅作趋势参考。历史模拟不代表未来收益。</div>
+      </div>
+    </div><!-- /#sub-dca -->
+  </section>
 </div>
 
 <script src="kline_echarts.js"></script>
 <script src="data.js"></script>
-<script src="kline_data.js"></script>
+<!-- v2：kline_data.js（约 2.9MB）改为懒加载——首次进入「K线与定投」板块时
+     由文件末尾的路由脚本动态注入，行情/基金两板块首屏不再背这份体积；
+     K线初始化（含原 kline 页的 VIX 图）相应延迟到数据就绪后统一执行 -->
 <script>
 /* 前10大持仓卡渲染：读 data.js 的 qqq_holdings（烤库 06:00 班写入，QQQ 实仓 T-1）。
    中文名走映射表，映射表没有的新面孔自动回退英文名——前十大换公司不空白。
@@ -1197,30 +1480,33 @@ if (window.FUND_DATA) {
   });
 }
 
-// 纳指100 拼接口径说明（接缝信息由 kline_data.js 的 KLINE_SPLICE_META 提供；
-// 起点 prefix.start=数据源能给 QQQ 的最早一天，图已从中画起、再往前无免费数据）
-(function () {
-  const m = window.KLINE_SPLICE_META;
-  const el = document.getElementById('kline-note');
-  if (el && m && m.prefix) {
-    el.textContent = '纳斯达克100：' + m.prefix.end + ' 前为 QQQ 复权价折算拼接，' +
-      '图上自 ' + m.prefix.start + ' 画起——已是数据源能提供的最早数据，仅作趋势参考';
-  }
-})();
-
-// 初始化K线图（ECharts 渲染模块，与 kline.html 共用）
-document.querySelectorAll('.chart-block').forEach(block => {
-  const idx = block.dataset.idx;
-  window.KLINE_ECHARTS.init({
-    idx: idx,
-    elId: 'wrap-' + idx,
-    priceId: 'price-' + idx,
-    chgId: 'chg-' + idx,
-    infoId: 'info-' + idx,
-    maIds: { ma5: 'ma5-' + idx, ma20: 'ma20-' + idx, ma50: 'ma50-' + idx, ma200: 'ma200-' + idx },
-    rangeBoxId: 'range-' + idx,
+// v2：拼接口径说明 + K线初始化改为 kline_data.js 懒加载就绪后统一执行
+//（数据由文件末尾路由脚本动态注入；7 图 = 六指数 + VIX，VIX 与 info 行来自原 kline 页）
+window.__klineBoot = function () {
+  // 纳指100 拼接口径说明（接缝信息由 kline_data.js 的 KLINE_SPLICE_META 提供；
+  // 起点 prefix.start=数据源能给 QQQ 的最早一天，图已从中画起、再往前无免费数据）
+  (function () {
+    const m = window.KLINE_SPLICE_META;
+    const el = document.getElementById('kline-note');
+    if (el && m && m.prefix) {
+      el.textContent = '纳斯达克100：' + m.prefix.end + ' 前为 QQQ 复权价折算拼接，' +
+        '图上自 ' + m.prefix.start + ' 画起——已是数据源能提供的最早数据，仅作趋势参考';
+    }
+  })();
+  document.querySelectorAll('.chart-block').forEach(block => {
+    const idx = block.dataset.idx;
+    window.KLINE_ECHARTS.init({
+      idx: idx,
+      elId: 'wrap-' + idx,
+      priceId: 'price-' + idx,
+      chgId: 'chg-' + idx,
+      infoId: 'info-' + idx,
+      maIds: { ma5: 'ma5-' + idx, ma20: 'ma20-' + idx, ma50: 'ma50-' + idx, ma200: 'ma200-' + idx },
+      rangeBoxId: 'range-' + idx,
+    });
   });
-});
+  updateKlineVisibility();
+};
 </script>
 
 <script>
@@ -2407,14 +2693,25 @@ document.querySelectorAll('.chart-block').forEach(block => {
     const t = (+p.hour) * 60 + (+p.minute);
     return t >= 570 && t < 960;
   };
-  /* 近一年收盘序列：烤库行兼容紧凑数组 [d,o,c,h,l,v] 与对象 {c,...} 两种形态 */
-  const rows = (window.KLINE_DATA || {})['VIX'] || [];
-  const closes = ((rows.length && Array.isArray(rows[0]))
-    ? rows.map(r => r[2]) : rows.map(r => r && r.c)
-  ).filter(v => typeof v === 'number' && isFinite(v)).slice(-252);
+  /* 近一年收盘序列（2026-12-16 数据链路修复）：优先 data.js 烤库提炼的 vix_hist
+     小数据块（~3KB，随 data.js 急切下发，监控页首屏即有历史），缺失时回读
+     KLINE_DATA（懒加载后 60 秒内的下一轮 pull 与 klinedata-ready 事件自然补上）。
+     烤库行兼容紧凑数组 [d,o,c,h,l,v] 与对象 {c,...} 两种形态 */
+  let lastVix = 0;
+  function loadCloses() {
+    const bh = (window.FUND_DATA || {}).vix_hist;
+    if (Array.isArray(bh) && bh.length)
+      return bh.filter(v => typeof v === 'number' && isFinite(v)).slice(-252);
+    const rows = (window.KLINE_DATA || {})['VIX'] || [];
+    return ((rows.length && Array.isArray(rows[0]))
+      ? rows.map(r => r[2]) : rows.map(r => r && r.c)
+    ).filter(v => typeof v === 'number' && isFinite(v)).slice(-252);
+  }
   function paintHist(cur) {
-    if (closes.length < 30) { hist.style.display = 'none'; if (gridLb) gridLb.innerHTML = ''; return; }
+    const closes = loadCloses();
+    if (closes.length < 30) { hist.style.display = 'none'; if (gridLb) gridLb.innerHTML = ''; if (note) note.style.display = 'none'; return; }
     hist.style.display = '';
+    if (note) note.style.display = '';
     const W = 200, H = 44, n = closes.length;
     let lo = Math.min.apply(null, closes), hi = Math.max.apply(null, closes);
     lo = Math.min(lo, cur); hi = Math.max(hi, cur);
@@ -2451,6 +2748,8 @@ document.querySelectorAll('.chart-block').forEach(block => {
   function paint(q) {
     const v = q.last, chg = q.chg;
     if (!(isFinite(v) && v > 0)) return;
+    lastVix = v;
+    lastVix = v;
     const band = bandOf(v);
     strip.className = ('vix-strip ' + band[2]).trim();
     strip.classList.add('show');
@@ -2497,6 +2796,8 @@ document.querySelectorAll('.chart-block').forEach(block => {
   }
   pull();
   setInterval(pull, SNAP_MS);
+  /* K线烤库懒加载就绪（板块三触发）：若当时 vix_hist 缺失走了兜底，立刻重画 */
+  window.addEventListener('klinedata-ready', function () { if (lastVix > 0) paintHist(lastVix); });
 })();
 </script>
 
@@ -2614,6 +2915,452 @@ document.querySelectorAll('.chart-block').forEach(block => {
   }
   paint();
   setInterval(paint, 30000);
+})();
+</script>
+
+<script>
+/* ── 定投模拟（v2 改版）：原独立页 dca.html 的脚本整体迁入并包进 IIFE ──
+   与页面主逻辑、实时行情插件、VIX 温度计互不共变量（原页已是 'use strict'
+   顶层脚本，包一层 IIFE 防止与主脚本共享全局词法环境）。
+   与原页的差异：年份下拉等初始化不再「打开即跑」（那时 kline_data.js 还没
+   懒加载完），改为暴露 __dcaBoot() 由文件末尾路由脚本在数据就绪后调用；
+   控件事件照旧立即挂（DOM 在本标签之前已就位）。亮暗重画仍走 themechange。 */
+(function () {
+'use strict';
+
+/* ---------------- 工具 ---------------- */
+const $ = s => document.querySelector(s);
+function fmtMoney(v, d) {
+  if (v === null || v === undefined || !isFinite(v)) return '—';
+  if (Math.abs(v) >= 1e8) return (v / 1e8).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' 亿';
+  return v.toLocaleString('en-US', { minimumFractionDigits: d === undefined ? 0 : d, maximumFractionDigits: d === undefined ? 0 : d });
+}
+function showMsg(text, kind) {
+  const el = $('#msg');
+  if (!text) { el.style.display = 'none'; return; }
+  el.textContent = text;
+  el.className = 'msg ' + (kind || 'err');
+  el.style.display = 'block';
+}
+
+/* ---------------- 指数选择与数据（懒加载的 kline_data.js，就绪后可用） ---------------- */
+let SERIES = null;   // { code, pts:[{d: Date, g: 期初=1 的收盘价累计倍数}] }
+
+// KLINE_DATA 行为 [日期,开,收,高,低,量]（新版紧凑数组），兼容旧版对象格式
+function klineRows(idx) {
+  const raw = (window.KLINE_DATA || {})[idx] || [];
+  if (!raw.length) return [];
+  return Array.isArray(raw[0]) ? raw : raw.map(r => [r.d, r.o, r.c, r.h, r.l, r.v]);
+}
+function buildIndex(idx) {
+  const rows = klineRows(idx);
+  if (!rows.length) return null;
+  const c0 = rows[0][2];
+  if (!c0) return null;
+  const pts = [];
+  for (const r of rows) {
+    if (!r[0] || !r[2]) continue;
+    pts.push({ d: new Date(r[0]), g: r[2] / c0 });
+  }
+  return pts.length ? { code: idx, pts } : null;
+}
+// 红利低波50（场外基金）现金分红口径：DCA_FUND_META 由 kline_data.py 抓取合成——
+// navs=[[日,单位净值]]、divs=[[日,每份分红额]]。g 用真实单位净值（分红按真实份数折现
+// 要用元），现金池每笔 = 每份分红 × 当日在册份额（不含当日新买入），不再生息
+function buildFundCashSeries() {
+  const meta = (window.DCA_FUND_META || {})['红利低波50'];
+  const navs = (meta && meta.navs) || [];
+  if (navs.length < 30) return null;
+  const pts = [];
+  for (const [d, nav] of navs) {
+    if (!d || !nav) continue;
+    pts.push({ d: new Date(d), g: nav });
+  }
+  if (pts.length < 30) return null;
+  const divMap = {};
+  (meta.divs || []).forEach(([d, div]) => { if (d && div > 0) divMap[d] = div; });
+  pts.sort((a, b) => a.d - b.d);
+  return { code: '红利低波50', pts, divMap };
+}
+function updateIdxHint() {
+  const idx = $('#idx').value;
+  const rows = klineRows(idx);
+  if (!rows.length) { $('#idx-hint').textContent = 'K线数据加载中（首次进入本板块才拉取，约 2.9MB）……若长时间无变化请确认 kline_data.js 已生成'; return; }
+  let t = `${idx}：${rows[0][0]} ~ ${rows[rows.length - 1][0]}，共 ${rows.length.toLocaleString('en-US')} 个交易日`;
+  const m = window.KLINE_SPLICE_META;
+  if (idx === '纳指100' && m && m.prefix) t += `（${m.prefix.end} 前为 QQQ 复权价折算拼接，仅作趋势参考）`;
+  $('#idx-hint').textContent = t;
+}
+
+/* ---------------- 年份下拉框：按该指数实际年份填充，保留用户当前选择 ---------------- */
+function populateYears() {
+  if (!SERIES) return;
+  const ys = SERIES.pts.map(p => p.d.getFullYear());
+  const y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const from = $('#y-from'), to = $('#y-to');
+  const keepF = from.value, keepT = to.value;
+  let fh = `<option value="${y0}">成立（${y0}）</option>`;
+  for (let y = y0 + 1; y <= y1; y++) fh += `<option value="${y}">${y} 年起</option>`;
+  from.innerHTML = fh;
+  let th = '<option value="all">至今</option>';
+  for (let y = y1 - 1; y > y0; y--) th += `<option value="${y}">${y} 年底止</option>`;
+  to.innerHTML = th;
+  from.value = keepF; if (!from.value) from.value = String(y0);
+  to.value = keepT;   if (!to.value)   to.value = 'all';
+}
+
+/* ---------------- 模拟核心 ---------------- */
+// 定投扣款日序列：每日＝每个交易日；每周/每两周＝周一为界的每周首个交易日；每月＝所选日顺延到首个交易日
+function schedule(pts, freq, day) {
+  if (freq === 'day') return pts.map((_, i) => i);
+  if (freq !== 'month') {
+    const step = freq === 'week' ? 1 : 2;
+    const out = [];
+    let lastWeek = -1;
+    for (let i = 0; i < pts.length; i++) {
+      const d = pts[i].d;
+      const wk = Math.floor((d.getTime() - 4 * 86400000) / (7 * 86400000)); // 周一为界
+      if (wk !== lastWeek) { lastWeek = wk; out.push(i); }
+    }
+    return out.filter((_, idx) => idx % step === 0);
+  }
+  const D = day | 0;
+  const out = [];
+  let curKey = '';
+  for (let i = 0; i < pts.length; i++) {
+    const d = pts[i].d;
+    const key = d.getFullYear() + '-' + d.getMonth();
+    if (key !== curKey) {          // 新月份：找本月首个「日号 >= D」的交易日，找不到则用本月第一个交易日
+      curKey = key;
+      let j = i;
+      while (j < pts.length && pts[j].d.getFullYear() === d.getFullYear() && pts[j].d.getMonth() === d.getMonth() && pts[j].d.getDate() < D) j++;
+      out.push(j < pts.length && pts[j].d.getMonth() === d.getMonth() ? j : i);
+    }
+  }
+  return out;
+}
+// XIRR（按实际日期折现的资金加权年化收益率），二分求解
+function xirr(flows) {
+  if (flows.length < 2) return null;
+  const t0 = flows[0].t;
+  const npv = r => flows.reduce((s, c) => s + c.amt / Math.pow(1 + r, (c.t - t0) / 86400000 / 365), 0);
+  let lo = -0.9999, hi = 5, flo = npv(lo), fhi = npv(hi);
+  if (flo * fhi > 0) return null;
+  for (let k = 0; k < 200; k++) {
+    const mid = (lo + hi) / 2, fm = npv(mid);
+    if (flo * fm <= 0) { hi = mid; fhi = fm; } else { lo = mid; flo = fm; }
+  }
+  return (lo + hi) / 2;
+}
+function maxDrawdown(vals) {
+  let peak = -Infinity, mdd = 0;
+  for (const v of vals) {
+    if (v > peak) peak = v;
+    if (peak > 0) mdd = Math.min(mdd, v / peak - 1);
+  }
+  return mdd * 100;
+}
+function dstr(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+let chart = null;
+let lastChartArgs = null;   // 亮暗切换重画用（labels/invested/dcaVal/lumpVal 原样缓存）
+/* 图表取色跟主题走：深灰轴色在暗底下没对比，html.dark 时换暗色板 */
+function chartPal() {
+  const dark = document.documentElement.classList.contains('dark');
+  return dark ? { legend: '#94a3b8', axis: '#2c3a55', label: '#94a3b8', split: 'rgba(148,163,184,.14)' }
+              : { legend: '#6b7280', axis: '#e5e7eb', label: '#9ca3af', split: '#f1f2f4' };
+}
+function renderChart(labels, invested, dcaVal, lumpVal) {
+  lastChartArgs = [labels, invested, dcaVal, lumpVal];
+  if (!window.echarts) return;
+  if (!chart) chart = echarts.init($('#chart'));
+  const stepLine = [];
+  for (let i = 0; i < invested.length; i++) stepLine.push(i === 0 ? invested[0] : Math.max(invested[i], invested[i - 1]));
+  const P = chartPal();
+  const tickGap = Math.max(1, Math.floor(labels.length / 7));
+  chart.setOption({
+    animation: false,
+    grid: { left: 70, right: 26, top: 38, bottom: 56 },
+    legend: { top: 4, textStyle: { color: P.legend, fontSize: 12 } },
+    tooltip: {
+      trigger: 'axis', backgroundColor: 'rgba(17,24,39,.92)', borderWidth: 0,
+      textStyle: { color: '#fff', fontSize: 12 },
+      valueFormatter: v => fmtMoney(Number(v), 0) + ' 元',
+    },
+    xAxis: {
+      type: 'category', data: labels, boundaryGap: false,
+      axisLine: { lineStyle: { color: P.axis } }, axisTick: { show: false },
+      axisLabel: { color: P.label, fontSize: 11, interval: tickGap - 1,
+        formatter: v => v.slice(0, 4) + '/' + parseInt(v.slice(5, 7), 10) },
+    },
+    yAxis: {
+      type: 'value', scale: true, splitLine: { lineStyle: { color: P.split } },
+      axisLabel: { color: P.label, fontSize: 11,
+        formatter: v => Math.abs(v) >= 1e4 ? (v / 1e4).toFixed(1) + '万' : v },
+    },
+    series: [
+      { name: '累计投入', type: 'line', data: stepLine, symbol: 'none', step: 'end',
+        lineStyle: { color: '#9ca3af', width: 1.4 }, itemStyle: { color: '#9ca3af' } },
+      { name: '定投市值', type: 'line', data: dcaVal, symbol: 'none',
+        lineStyle: { color: '#2563eb', width: 2 }, itemStyle: { color: '#2563eb' },
+        areaStyle: { color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          { offset: 0, color: 'rgba(37,99,235,.16)' },
+          { offset: 1, color: 'rgba(37,99,235,0)' },
+        ]) } },
+      { name: '假如起点一次全买', type: 'line', data: lumpVal, symbol: 'none',
+        lineStyle: { color: '#f59e0b', width: 1.6, type: 'dashed' }, itemStyle: { color: '#f59e0b' } },
+    ],
+  }, true);
+  chart.resize();
+}
+
+function run() {
+  const amount = Number($('#amount').value);
+  if (!(amount > 0)) { showMsg('每次投入需大于 0 元'); return; }
+  const cashMode = $('#idx').value === '红利低波50' && $('#divmode').value === 'cash';
+  const s = cashMode ? buildFundCashSeries() : buildIndex($('#idx').value);
+  if (!s || s.pts.length < 30) { showMsg('K线/净值数据不足：请先运行 kline_data.py 生成 kline_data.js'); return; }
+  SERIES = s;
+  populateYears();
+  const yf = $('#y-from').value, yt = $('#y-to').value;
+  if (yf !== 'all' && yt !== 'all' && Number(yf) > Number(yt)) { showMsg('起始年份不能晚于结束年份'); return; }
+  const pts = SERIES.pts.filter(p =>
+    (yf === 'all' || p.d.getFullYear() >= Number(yf)) &&
+    (yt === 'all' || p.d.getFullYear() <= Number(yt)));
+  if (pts.length < 30) { showMsg('该区间内交易日不足，请放宽区间'); return; }
+  showMsg('');
+  const freq = $('#freq').value;
+  const D = Number($('#day').value);
+  const A = amount;
+  const buyIdx = schedule(pts, freq, D);
+
+  // 定投与对照：市值 = 投入 × 期末/买入时的收盘价累计倍数（g，期初=1，指数无分红即价格回报）
+  // 现金分红口径（红利低波50 可选）：每期分红按「当日在册份额」（不含当日新买入）折现入
+  // 现金池，不再生息；期末资产 = 持仓市值 + 现金池。对照线「一次全买」同样分红入池。
+  const divMap = s.divMap || null;   // 现金分红模式才有；按下标 d 的每份分红额
+  let units = 0, invested = 0, cash = 0, bi = 0;
+  const lumpMoney = A * buyIdx.length;
+  const lumpUnits = buyIdx.length ? lumpMoney / pts[buyIdx[0]].g : 0;
+  let lumpCash = 0;
+  const labels = [], dcaVal = [], invLine = [], lumpVal = [];
+  for (let i = 0; i < pts.length; i++) {
+    if (divMap) {
+      const div = divMap[dstr(pts[i].d)] || 0;
+      if (div) { cash += div * units; lumpCash += div * lumpUnits; }
+    }
+    if (bi < buyIdx.length && buyIdx[bi] === i) { units += A / pts[i].g; invested += A; bi++; }
+    labels.push(dstr(pts[i].d));
+    dcaVal.push(units * pts[i].g + cash);
+    invLine.push(invested);
+    lumpVal.push(lumpUnits * pts[i].g + lumpCash);
+  }
+  const endAsset = dcaVal[dcaVal.length - 1];
+  const cumRet = invested > 0 ? (endAsset / invested - 1) * 100 : 0;
+  const flows = buyIdx.map(i => ({ t: pts[i].d.getTime(), amt: -A }));
+  flows.push({ t: pts[pts.length - 1].d.getTime(), amt: endAsset });
+  const r = xirr(flows);
+  const lumpRet = lumpMoney > 0 ? (lumpVal[lumpVal.length - 1] / lumpMoney - 1) * 100 : 0;
+  const days = (pts[pts.length - 1].d - pts[0].d) / 86400000;
+
+  const stats = [
+    { lbl: '模拟区间', val: days < 400 ? Math.round(days / 30) + ' 个月' : (days / 365).toFixed(1) + ' 年' },
+    { lbl: '扣款次数', val: buyIdx.length + ' 次', raw: buyIdx.length, fmt: 'int' },
+    { lbl: '累计投入', val: fmtMoney(invested, 0) + ' 元', raw: invested, fmt: 'money' },
+    { lbl: '期末资产', val: fmtMoney(endAsset, 0) + ' 元', raw: endAsset, fmt: 'money' },
+    { lbl: '累计收益率', val: (cumRet >= 0 ? '+' : '') + cumRet.toFixed(2) + '%',
+      cls: cumRet >= 0 ? 'up' : 'down', raw: cumRet, fmt: 'pct' },
+    { lbl: '年化收益率（IRR）', val: r === null || !isFinite(r) ? '—' : (r >= 0 ? '+' : '') + (r * 100).toFixed(2) + '%',
+      cls: r !== null && isFinite(r) ? (r >= 0 ? 'up' : 'down') : '',
+      raw: (r === null || !isFinite(r)) ? null : r * 100, fmt: 'pct' },
+    { lbl: '持仓最大回撤', val: mdd2txt(maxDrawdown(dcaVal)), raw: maxDrawdown(dcaVal), fmt: 'mdd' },
+    { lbl: '假如起点一次全买', val: (lumpRet >= 0 ? '+' : '') + lumpRet.toFixed(2) + '%',
+      cls: lumpRet >= 0 ? 'up' : 'down', raw: lumpRet, fmt: 'pct' },
+  ];
+  $('#stats').innerHTML = stats.map(x =>
+    `<div class="stat"><div class="lbl">${x.lbl}</div><div class="val ${x.cls || ''}">${x.val}</div></div>`).join('');
+  $('#stats').style.display = 'grid';
+  $('#chart-card').style.display = 'block';
+  animateStats(stats);
+  renderChart(labels, invLine, dcaVal, lumpVal);
+}
+function mdd2txt(v) { return (v <= -0.005 ? v.toFixed(2) : '0') + '%'; }
+
+/* 统计卡数字滚动：650ms 缓动从 0 滚到目标值；系统开了「减弱动态效果」则直接显示 */
+function animateStats(stats) {
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const nodes = document.querySelectorAll('#stats .val');
+  const ease = t => 1 - Math.pow(1 - t, 3);
+  const t0 = performance.now(), DUR = 650;
+  const fmtRaw = (x, v) =>
+    x.fmt === 'money' ? fmtMoney(v, 0) + ' 元'
+    : x.fmt === 'pct' ? (v >= 0 ? '+' : '') + v.toFixed(2) + '%'
+    : x.fmt === 'mdd' ? (v <= -0.005 ? v.toFixed(2) : '0') + '%'
+    : Math.round(v) + (x.suf || ' 次');
+  (function frame(now) {
+    const k = ease(Math.min((now - t0) / DUR, 1));
+    stats.forEach((x, i) => {
+      if (typeof x.raw !== 'number' || x.raw === null) return;
+      const el = nodes[i];
+      if (el) el.textContent = fmtRaw(x, x.raw * k);
+    });
+    if (k < 1) requestAnimationFrame(frame);
+  })(t0);
+}
+
+/* ---------------- 事件 ---------------- */
+$('#run').addEventListener('click', run);
+$('#freq').addEventListener('change', () => { $('#day-fld').style.opacity = $('#freq').value === 'month' ? '1' : '.4'; });
+$('#idx').addEventListener('change', () => { $('#y-from').value = ''; $('#y-to').value = ''; updateIdxHint(); prepSeries(); });
+window.addEventListener('resize', () => { if (chart) chart.resize(); });
+/* 亮暗切换：模拟图已画过的用缓存参数按新色板重画 */
+window.addEventListener('themechange', () => {
+  if (chart && lastChartArgs) renderChart.apply(null, lastChartArgs);
+});
+/* 页签/侧栏切走再切回 #sub-dca 时，ECharts 画布尺寸可能过期——由路由脚本调用 */
+window.__dcaResize = function () { if (chart) chart.resize(); };
+
+/* 打开「定投模拟」页签后由路由脚本在 kline_data.js 就绪时调用：
+   把年份下拉按实际年份填好。图表等用户选好起止年份、点「开始模拟」后才渲染（run()）。 */
+function prepSeries() {
+  // 分红方式开关只在红利低波50（场外基金）下出现——指数本身没有分红方式一说
+  $('#divmode-fld').style.display = $('#idx').value === '红利低波50' ? '' : 'none';
+  $('#y-from').innerHTML = '<option value="">加载中…</option>';
+  $('#y-to').innerHTML = '<option value="">加载中…</option>';
+  const s = buildIndex($('#idx').value);
+  if (!s) { showMsg('指数日K数据缺失/未就绪：请先运行 kline_data.py 生成 kline_data.js'); return; }
+  SERIES = s;
+  populateYears();
+  updateIdxHint();
+  showMsg('年份选项已就绪 —— 选好起止年份后，点「开始模拟」生成回测图', 'wait');
+}
+window.__dcaBoot = prepSeries;
+})();
+</script>
+
+<script>
+/* ── v2 单页路由：左侧菜单板块切换 + hash 路由 + 菜单收起/抽屉 + kline_data.js 懒加载 ──
+   板块显隐：body[data-sec]（monitor | fund | kline）；板块三内部：body[data-sub]
+  （kline | dca）。hash 约定：#monitor / #fund / #kline / #kline-dca（kline 且选中
+   定投页签），刷新与前进后退都能把板块/页签还原。收起状态记忆在 localStorage。 */
+(function () {
+  var body = document.body;
+  var SECS = ['monitor', 'fund', 'kline'];
+  function isMobile() { return window.matchMedia && matchMedia('(max-width: 760px)').matches; }
+
+  /* ---- kline_data.js 懒加载（约 2.9MB）：首次进入「K线与定投」板块才拉取 ----
+     注入成功后依次：K线 7 图初始化（__klineBoot）→ 定投年份下拉填充（__dcaBoot）
+     → 派发 klinedata-ready（VIX 温度计历史走势据此重绘）→ resizeAll 补建脏图表 */
+  var klineState = '';   // '' | 'loading' | 'ready'
+  function ensureKlineData() {
+    if (klineState) return;
+    klineState = 'loading';
+    var holder = document.getElementById('sub-kline');
+    var tip = document.createElement('div');
+    tip.className = 'block-loading';
+    tip.id = 'kline-loading-tip';
+    tip.textContent = '正在加载 K线数据（约 2.9 MB，首次进入本板块才加载）……';
+    holder.insertBefore(tip, holder.firstChild);
+    var s = document.createElement('script');
+    s.src = 'kline_data.js';
+    s.onload = function () {
+      klineState = 'ready';
+      tip.remove();
+      setTimeout(function () {   // 让浏览器先把本次解析跑完，再统一初始化
+        if (window.__klineBoot) window.__klineBoot();
+        if (window.__dcaBoot) window.__dcaBoot();
+        window.dispatchEvent(new Event('klinedata-ready'));
+        if (window.KLINE_ECHARTS) window.KLINE_ECHARTS.resizeAll();
+      }, 0);
+    };
+    s.onerror = function () {
+      klineState = '';
+      tip.textContent = 'K线数据加载失败：请先在本目录运行 kline_data.py 生成 kline_data.js，再刷新页面';
+    };
+    document.head.appendChild(s);
+  }
+
+  function setSec(sec, writeHash) {
+    if (SECS.indexOf(sec) < 0) sec = 'monitor';
+    body.setAttribute('data-sec', sec);
+    document.querySelectorAll('.side-item').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.sec === sec);
+    });
+    if (isMobile()) body.classList.remove('side-open');
+    if (sec === 'kline') {
+      ensureKlineData();
+      if (window.KLINE_ECHARTS) window.KLINE_ECHARTS.resizeAll();
+    }
+    if (writeHash) {
+      var sub = body.getAttribute('data-sub');
+      location.hash = (sec === 'kline' && sub === 'dca') ? 'kline-dca' : sec;
+    }
+  }
+
+  function setSub(sub, writeHash) {
+    sub = (sub === 'dca') ? 'dca' : 'kline';
+    body.setAttribute('data-sub', sub);
+    document.querySelectorAll('#subtabs button').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.sub === sub);
+    });
+    if (sub === 'kline') { if (window.KLINE_ECHARTS) window.KLINE_ECHARTS.resizeAll(); }
+    else { if (window.__dcaResize) window.__dcaResize(); }
+    if (writeHash && body.getAttribute('data-sec') === 'kline') {
+      location.hash = (sub === 'dca') ? 'kline-dca' : 'kline';
+    }
+  }
+
+  function route() {
+    var h = (location.hash || '').replace('#', '');
+    if (h === 'kline-dca') { setSec('kline', false); setSub('dca', false); }
+    else if (h === 'kline') { setSec('kline', false); setSub('kline', false); }
+    else if (h === 'fund') { setSec('fund', false); }
+    else { setSec('monitor', false); }
+  }
+  window.addEventListener('hashchange', route);
+
+  /* 左侧菜单：点击切板块（写入 hash）；收起状态记忆；抽屉唤出/遮罩关闭 */
+  document.querySelectorAll('.side-item').forEach(function (b) {
+    b.addEventListener('click', function () { setSec(b.dataset.sec, true); });
+  });
+  var collapsed = false;
+  try { collapsed = localStorage.getItem('side.collapsed') === '1'; } catch (e) {}
+  function paintCollapsed() {
+    body.classList.toggle('side-collapsed', collapsed);
+    var btn = document.getElementById('side-collapse');
+    if (btn) {
+      btn.textContent = collapsed ? '»' : '«';
+      btn.title = collapsed ? '展开菜单' : '收起菜单';
+    }
+    /* 宽度变化后隐藏着或已显形的图表都要重算尺寸（含定投图） */
+    if (window.KLINE_ECHARTS) window.KLINE_ECHARTS.resizeAll();
+    if (window.__dcaResize) window.__dcaResize();
+  }
+  paintCollapsed();
+  document.getElementById('side-collapse').addEventListener('click', function () {
+    collapsed = !collapsed;
+    try { localStorage.setItem('side.collapsed', collapsed ? '1' : '0'); } catch (e) {}
+    paintCollapsed();
+  });
+  document.getElementById('side-open').addEventListener('click', function () {
+    body.classList.add('side-open');
+  });
+  document.getElementById('side-backdrop').addEventListener('click', function () {
+    body.classList.remove('side-open');
+  });
+  window.addEventListener('resize', function () { if (!isMobile()) body.classList.remove('side-open'); });
+
+  /* 板块三内部小页签 */
+  document.querySelectorAll('#subtabs button').forEach(function (b) {
+    b.addEventListener('click', function () { setSub(b.dataset.sub, true); });
+  });
+  /* 基金额度板块工具栏的「定投模拟」按钮：切到板块三并选中等投页签 */
+  var g = document.getElementById('goto-dca');
+  if (g) g.addEventListener('click', function () {
+    setSec('kline', false);
+    setSub('dca', true);
+  });
+
+  route();   // 首次进入：按当前 hash 落位（无 hash → 监控板块）
 })();
 </script>
 </body>
