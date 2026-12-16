@@ -1,5 +1,5 @@
 window.FUND_DATA = {
-  "updated": "2026-12-17 02:40:23",
+  "updated": "2026-12-17 02:57:12",
   "note": "QDII 净值为滞后净值（T+1/T+2）。代销额度=天天基金渠道（单日限购金额）。",
   "funds": [
     {
@@ -109,7 +109,7 @@ window.FUND_DATA = {
       "ret_1y": -2.53,
       "otc_status": "暂停申购",
       "otc_limit": null,
-      "tracking_error": 1.6,
+      "tracking_error": 1.59,
       "fee_mgmt": 0.5,
       "fee_custodian": 0.1,
       "fee_sales": 0.0,
@@ -413,7 +413,7 @@ window.FUND_DATA = {
       "ret_1y": -2.43,
       "otc_status": "限大额",
       "otc_limit": "单日10元",
-      "tracking_error": 1.56,
+      "tracking_error": 1.57,
       "fee_mgmt": 0.5,
       "fee_custodian": 0.15,
       "fee_sales": 0.0,
@@ -424,15 +424,15 @@ window.FUND_DATA = {
   "index_quotes": {
     "纳指100": {
       "name": "纳斯达克100",
-      "price": 26113.01,
-      "change": 384.53,
-      "pct": 1.49
+      "price": 26238.61,
+      "change": 510.13,
+      "pct": 1.98
     },
     "标普500": {
       "name": "标普500",
-      "price": 6954.49,
-      "change": 61.03,
-      "pct": 0.89
+      "price": 6975.31,
+      "change": 81.85,
+      "pct": 1.19
     },
     "上证指数": {
       "name": "上证指数",
@@ -460,27 +460,27 @@ window.FUND_DATA = {
     },
     "QQQ": {
       "name": "纳百ETF",
-      "price": 636.0199,
-      "pct": 1.51,
-      "change": 9.4899
+      "price": 638.8418,
+      "pct": 1.97,
+      "change": 12.3118
     },
     "VOO": {
       "name": "Vanguard标普500指数ETF",
-      "price": 638.56,
-      "pct": 0.88,
-      "change": 5.54
+      "price": 640.315,
+      "pct": 1.15,
+      "change": 7.295
     },
     "DIA": {
       "name": "道指ETF",
-      "price": 479.58,
-      "pct": 0.42,
-      "change": 2.02
+      "price": 480.4,
+      "pct": 0.59,
+      "change": 2.84
     },
     "道琼斯": {
       "name": "道琼斯",
-      "price": 47911.5,
-      "pct": 0.41,
-      "change": 197.99
+      "price": 47998.5586,
+      "pct": 0.6,
+      "change": 285.05
     }
   },
   "index_minutes": {
@@ -3135,6 +3135,6 @@ window.FUND_DATA = {
     23.25,
     24.61,
     25.4,
-    24.11
+    24.06
   ]
 };
