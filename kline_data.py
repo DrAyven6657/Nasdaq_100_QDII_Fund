@@ -27,6 +27,18 @@ QQQ 前缀改用新浪 qqq 原始价（不复权）。
   生成来源依次为：本地/在线 Pages 上的旧完整前缀（东财 QQQ 前复权口径，2001~2014 无缺档，
   首选）→ 旧 kline_data.js → 新浪 qqq（其归档缺 2005~2010 整段，且原东财 105.QQQ 自 2026-11
   起持续 520，仅作最后手段）。各来源均不可用时跳过前缀，纳指100 退为 2014 年起原始序列。
+
+纳指100 数据源迁移（2026-12-16 起，CNBC 冻结增量制）：
+  新浪 .ndx 的日更路径退役（其烤库时点距纽约收盘仅 11 分钟，收档竞速常输，_spot 缺当日柱）。
+  整段序列（前缀 + 新浪真指数段，2001-01-02 起共 ~6500 根）迁移时冻结为仓库根目录
+  ndx_locked.json；此后每日烤库只读冻结文件，向 CNBC 日线接口（ts-api.cnbc.com，symbol=.NDX）
+  按日期桥接「晚于基底末日」的新柱，一天最多补一根。CNBC 与新浪 .ndx 同标的同行情：
+  全重叠一个年度 247 根 OHLC 差均 ≤0.006（舍入级）。CNBC 挂了/限流了只告警、本班维持旧基底，
+  下一班再补（跨度窗口 360 天，停烤一年以上才会开始缺柱，不卡烤库）。
+  成交量口径随段而异（前缀=QQQ 原始 / 冻结段=新浪聚合 / 增量段=CNBC 聚合，与新浪相差
+  约 3 倍且无固定换算比例），不影响 K 线价格，tooltip/成交量子图仅作趋势参考。
+  新浪 sinaus 路径仅作冷启动兜底：只有 ndx_locked.json 丢失时才回源走老的「新浪全量
+  + 重建前缀」拼接口径。
 """
 import urllib.request
 import urllib.parse
@@ -55,7 +67,8 @@ CN_KLINE_MAX = 9000  # 上证全历史 8769 根，9000 足够（新浪该接口�
 
 # 真指数/序列本体：(渠道, 代码)；渠道 = sina（新浪A股） / sinaus（新浪美股） / eastmoney
 SYMBOLS = {
-    "纳指100": ("sinaus", ".ndx"),        # 新浪纳指100（2014-02-18 起）
+    "纳指100": ("sinaus", ".ndx"),        # 新浪纳指100（2014-02-18 起）；2026-12-16 起仅
+                                          # 冷启动兜底（日常增量走 CNBC，见 CNBC_TS_CHART）
     "标普500": ("eastmoney", "100.SPX"),  # 东财（1986-03-17 起，前复权）
     "上证指数": ("sina", "sh000001"),     # 新浪（1990-12-19 起）
     "创业板指": ("sina", "sz399006"),     # 新浪（2010-06-01 基日 1000 点起，与上证同源同接口）
@@ -87,6 +100,16 @@ os.makedirs(_OUT_DIR, exist_ok=True)
 OUT = os.path.join(_OUT_DIR, "kline_data.js")
 # 纳指100 折算前缀的冻结文件与重建来源（说明见模块 docstring「纳指100 历史拼接说明」）
 PREFIX_ARTIFACT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kline_prefix.json")
+# 纳指100 日K冻结基底（2026-12-16 迁移，说明见 docstring「纳指100 数据源迁移」）：
+# 2001-01-02 起整段冻在仓库根目录，日常烤库只读它再向 CNBC 桥接新柱；
+# 本文件丢失才退回新浪全量重抓的老路（SYMBOLS["纳指100"]）
+NDX_LOCKED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ndx_locked.json")
+# CNBC 日线发现接口：免费深度 1 年（>1 年自动降采样为周线）。实测（2026-12-16）：
+# 价格为 4 位小数字符串、成交量为整数；日线档 tradeTime=「YYYYMMDD000000」（纽约交易日）；
+# 跨度压到 30 天以内会返回分时档；连续快速请求会返回空应答（烤库一次一班，天然错开）。
+CNBC_TS_CHART = "https://ts-api.cnbc.com/harmony/app/charts/unix/{t0}/{t1}.json?symbol={symbol}"
+CNBC_SYMBOL = ".NDX"      # 与新浪 .ndx 同标的同行情：全重叠一年 247 根 OHLC 差均 ≤0.006
+CNBC_SPAN_DAYS = 360      # 压在 1 年内保日线档；停烤一年以上才会开始缺柱
 PAGES_BACKUP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kline_data_pages_backup.js")
 PAGES_URL = "https://www.chitong-indextracking.xyz/kline_data.js"
 
@@ -427,6 +450,72 @@ def rebuild_prefix(seam, ndx_open, old):
     return [], None
 
 
+def frozen_ndx():
+    """读取纳指100 冻结基底 ndx_locked.json；无效返回 None（调用方退回新浪冷启动路径）。
+
+    返回 (rows, meta)：rows 为日期升序 dict 行（口径同 KLINE_DATA）；
+    meta 为迁移时固化的 KLINE_SPLICE_META（seam/scale/prefix 摘要），文件未带则为 None。
+    """
+    try:
+        with open(NDX_LOCKED, encoding="utf-8") as f:
+            art = json.load(f)
+        rows = _norm_rows(art.get("rows") or [])
+        if rows:
+            return rows, art.get("meta")
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def _cnbc_daily():
+    """从 CNBC ts-api 拉近 1 年 .NDX 日线，返回日期升序 dict rows；失败返回 []。
+
+    失败/空应答各退避重试 3 次仍不成就返回 []（调用方维持旧基底，烤库不被这步卡死）。
+    只认午夜时间戳（YYYYMMDD000000）——短跨度会返回分时档，不能当日线用。
+    """
+    t1 = int(time.time())
+    t0 = t1 - CNBC_SPAN_DAYS * 86400
+    url = CNBC_TS_CHART.format(t0=t0, t1=t1, symbol=CNBC_SYMBOL)
+    headers = {"User-Agent": UA, "Referer": "https://www.cnbc.com/"}
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(url, headers=headers)
+            txt = urllib.request.urlopen(req, timeout=40).read().decode("utf-8", "replace")
+            bars = (json.loads(txt).get("barData") or {}).get("priceBars") or []
+        except Exception as e:  # noqa
+            print(f"  [警告] CNBC {CNBC_SYMBOL} 第{attempt + 1}次请求失败: {e}")
+            time.sleep(1)
+            continue
+        rows, undated = {}, 0
+        for b in bars:
+            try:
+                ts = str(b["tradeTime"])
+                if ts[8:] != "000000":  # 分时档柱（时间戳带盘中时刻），丢弃不当日线
+                    undated += 1
+                    continue
+                d = f"{ts[0:4]}-{ts[4:6]}-{ts[6:8]}"
+                rows[d] = {  # 同日重复取末根
+                    "d": d,
+                    "o": round(float(b["open"]), 2), "c": round(float(b["close"]), 2),
+                    "h": round(float(b["high"]), 2), "l": round(float(b["low"]), 2),
+                    "v": float(b.get("volume") or 0),
+                }
+            except (KeyError, TypeError, ValueError):
+                continue
+        if rows:
+            if undated:
+                print(f"  [警告] CNBC 应答含 {undated} 根分时档柱已忽略（跨度应压在 1 年内）")
+            return [rows[d] for d in sorted(rows)]
+        time.sleep(1)  # 空应答（连发限流/口径变更）同样退避重试
+    print("  [警告] CNBC 三次尝试仍无日线，本班维持旧基底（下一班再补新柱）")
+    return []
+
+
+def cnbc_daily_tail(last_date):
+    """冻结基底之后的新柱：CNBC 窗口内所有晚于 last_date 的交易日（按日期桥接）。"""
+    return [r for r in _cnbc_daily() if r["d"] > last_date]
+
+
 def build():
     """抓取并生成全部日K。返回 (out, meta, dca_meta)：out 供 KLINE_DATA，meta 为拼接信息
     （可为 None），dca_meta 供定投模拟的现金分红口径（{key: {code,navs,divs}}，缺项可为 None）。"""
@@ -442,33 +531,44 @@ def build():
     out["标普500"] = spx
     time.sleep(0.3)
 
-    # ---- 纳指100：新浪真指数（2014-02 起）+ QQQ 折算前缀拼接（2001 年起）----
-    ndx = fetch_kline(*SYMBOLS["纳指100"])
-    time.sleep(0.3)
-    meta = old_meta if not ndx else None
-    if ndx:
-        seam = ndx[0]["d"]
-        prefix, scale = frozen_prefix(seam)
-        if prefix is None:
-            prefix, scale = rebuild_prefix(seam, ndx[0]["o"], old)
-        if prefix:
-            if abs(prefix[-1]["c"] - ndx[0]["o"]) > 0.01:  # 接缝必须相等，防御性检查
-                print("  [警告] 拼接接缝出现跳变，请检查数据质量")
-            out["纳指100"] = prefix + ndx
-            meta = make_meta(prefix, seam, scale if scale else 1.0)
-            print(
-                f"  拼接接缝 {seam}：前段 {len(prefix)} 根 QQQ 折算"
-                f" [{prefix[0]['d']} ~ {prefix[-1]['d']}]，比例 {round(scale, 6)}"
-            )
-        else:
-            out["纳指100"] = ndx
-            print("  [警告] 无 QQQ 拼接前缀（各来源均不可用），纳指100 使用 2014 年起原始序列")
-    elif old and old.get("纳指100"):
-        # 指数本体抓取失败：整段沿用旧数据（保持原拼接状态与接缝口径）
-        out["纳指100"] = old["纳指100"]
-        print("  [兜底] 纳指100 抓取失败，沿用旧的指数日K")
+    # ---- 纳指100：冻结基底（ndx_locked.json）+ CNBC 日线增量（2026-12-16 迁移，见 docstring）----
+    # 平日烤库零重抓：整段历史冻结在仓库，只向 CNBC 桥接「晚于基底末日」的新柱；
+    # CNBC 挂了/限流了只告警，本班维持旧基底，下一班再补（烤库不被这步卡死）。
+    # 新浪路径退役为冷启动兜底：仅当冻结文件丢失才回源，走老的「全量重抓+重建前缀」口径。
+    locked = frozen_ndx()
+    if locked is not None:
+        base, meta = locked
+        new = cnbc_daily_tail(base[-1]["d"])
+        out["纳指100"] = base + new
+        if new:
+            print(f"  CNBC 增量：+{len(new)} 根（{new[0]['d']} ~ {new[-1]['d']}），基底 {len(base)} 根原样沿用")
     else:
-        out["纳指100"] = []
+        ndx = fetch_kline(*SYMBOLS["纳指100"])
+        time.sleep(0.3)
+        meta = old_meta if not ndx else None
+        if ndx:
+            seam = ndx[0]["d"]
+            prefix, scale = frozen_prefix(seam)
+            if prefix is None:
+                prefix, scale = rebuild_prefix(seam, ndx[0]["o"], old)
+            if prefix:
+                if abs(prefix[-1]["c"] - ndx[0]["o"]) > 0.01:  # 接缝必须相等，防御性检查
+                    print("  [警告] 拼接接缝出现跳变，请检查数据质量")
+                out["纳指100"] = prefix + ndx
+                meta = make_meta(prefix, seam, scale if scale else 1.0)
+                print(
+                    f"  拼接接缝 {seam}：前段 {len(prefix)} 根 QQQ 折算"
+                    f" [{prefix[0]['d']} ~ {prefix[-1]['d']}]，比例 {round(scale, 6)}"
+                )
+            else:
+                out["纳指100"] = ndx
+                print("  [警告] 无 QQQ 拼接前缀（各来源均不可用），纳指100 使用 2014 年起原始序列")
+        elif old and old.get("纳指100"):
+            # 指数本体抓取失败：整段沿用旧数据（保持原拼接状态与接缝口径）
+            out["纳指100"] = old["纳指100"]
+            print("  [兜底] 纳指100 抓取失败，沿用旧的指数日K")
+        else:
+            out["纳指100"] = []
 
     # ---- 道琼斯：东财全量真实指数（1990-04 起，与标普500 同源）；抓取失败沿用旧数据 ----
     dji = fetch_kline(*SYMBOLS["道琼斯"])
