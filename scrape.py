@@ -62,6 +62,7 @@ _OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "public")
 os.makedirs(_OUT_DIR, exist_ok=True)   # public/ 目录随用随建
 OUT_FILE = os.path.join(_OUT_DIR, "data.json")
 JS_FILE = os.path.join(_OUT_DIR, "data.js")
+KLINE_JS = os.path.join(_OUT_DIR, "kline_data.js")
 
 
 def fetch(url, referer="https://fund.eastmoney.com/", retry=3, raw=False):
@@ -77,6 +78,38 @@ def fetch(url, referer="https://fund.eastmoney.com/", retry=3, raw=False):
             last_err = e
             time.sleep(1.0 * (i + 1))
     raise RuntimeError(f"请求失败 {url}: {last_err}")
+
+
+# ---------------------------------------------------------------- VIX 小数据块
+def extract_vix_closes(limit=252):
+    """从烤库产物 kline_data.js 提炼 VIX 近一年收盘序列。
+
+    kline_data.js（2.9MB 全量日K）只有 K 线与定投板块才懒加载，监控页的恐慌
+    温度计永远等不到它——烤库时把近 252 个交易日收盘（约 3KB）捎进 data.js 的
+    vix_hist 块，监控页首屏即可画「近 1 年分位 + 52 周高低 + 温度计」。
+    解析失败返回 None（调用方沿用 data.json 里的旧值，兜底口径同全文件）。"""
+    try:
+        with open(KLINE_JS, encoding="utf-8") as f:
+            src = f.read()
+        line = next((l for l in src.splitlines()
+                     if l.lstrip().startswith("window.KLINE_DATA")), None)
+        if not line:
+            return None
+        data = json.loads(line.split("=", 1)[1].rstrip().rstrip(";"))
+        rows = data.get("VIX") or []
+        closes = []
+        for r in rows:
+            if isinstance(r, dict):
+                c = r.get("c")
+            elif isinstance(r, (list, tuple)) and len(r) > 2:
+                c = r[2]
+            else:
+                c = None
+            if isinstance(c, (int, float)) and c > 0:
+                closes.append(round(float(c), 2))
+        return closes[-limit:] or None
+    except Exception:
+        return None
 
 
 # ---------------------------------------------------------------- 净值/名称/申购费
@@ -138,7 +171,12 @@ def fetch_nav(code):
                 nav = last.get("y")
                 ts = last.get("x")
                 if ts:
-                    nav_date = datetime.datetime.fromtimestamp(ts / 1000).strftime("%Y-%m-%d")
+                    # x 是「净值日 0 点（北京时间）」的毫秒戳，须显式按东八区截日期；
+                    # 不带时区会按运行机器的本地时区截断，Actions(UTC) 烤库即据此整体早一天
+                    nav_date = datetime.datetime.fromtimestamp(
+                        ts / 1000,
+                        datetime.timezone(datetime.timedelta(hours=8)),
+                    ).strftime("%Y-%m-%d")
                 nav_points = [(it["x"], it["y"]) for it in arr if it.get("x") and it.get("y")]
         except Exception:
             nav = None
@@ -738,6 +776,17 @@ def main():
     for dead in ("黄金9999", "日经225", "韩国综合", "红利低波"):
         index_minutes.pop(dead, None)   # 同上：已下架卡的残键一并清
 
+    # VIX 近一年收盘 → data.js：烤库全量只在 K线板块懒加载，监控页温度计拿不到
+    # 历史；提炼 ~3KB 随 data.js 急切下发（失败沿用 data.json 旧值，兜底同口径）
+    vix_hist = extract_vix_closes()
+    if vix_hist is None and os.path.exists(OUT_FILE):
+        try:
+            vix_hist = json.load(open(OUT_FILE, encoding="utf-8")).get("vix_hist")
+        except Exception:
+            vix_hist = None
+    if vix_hist:
+        print(f"  VIX 近一年收盘 {len(vix_hist)} 天 → data.js（监控页温度计用）")
+
     updated = (datetime.datetime.utcnow() + datetime.timedelta(hours=8)).strftime("%Y-%m-%d %H:%M:%S")
     out = {
         # 显示统一用北京时间：Actions 的机器时区是 UTC，不 +8 会显示成"昨天"，易被误判为没更新
@@ -747,6 +796,7 @@ def main():
         "index_quotes": index_quotes,
         "index_minutes": index_minutes,
         "qqq_holdings": qqq_holdings,
+        "vix_hist": vix_hist,
     }
     payload = json.dumps(out, ensure_ascii=False, indent=2)
     with open(OUT_FILE, "w", encoding="utf-8") as f:
