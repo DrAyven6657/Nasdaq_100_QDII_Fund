@@ -451,6 +451,14 @@
     .vix-chart { height: 76px; }
     .vix-hist { min-width: 0; flex: 1 1 100%; }
   }
+  /* ≤720 分时图随卡宽（2026-12-16 三轮，手机上溢出修复）：桌面
+     「.quotes-band .quote-chart{width:165px}」是双高特异性定宽规则，早前
+     720 块里的 .quote-chart{width:100%}（单类，特异性低）压不过它——
+     结果 ≤412px 全段卡带分时图被钉死 165px、探出卡片 9~44px。这里用
+     同特异性、按级联在后覆盖，图回到真·随卡宽（本轮顺序坑的第三例） */
+  @media (max-width: 720px) {
+    .quotes-band .quote-chart, .quote-chart { width: 100%; }
+  }
 
   /* ═══ v2 改版（2026-12-16）：左侧板块菜单 · 单页三板块 ═══
      菜单展开 200px 文字菜单；收起 56px 图标栏（悬停浮出名称，状态记忆 localStorage）。
