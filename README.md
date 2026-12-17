@@ -2,7 +2,7 @@
 
 [![python](https://img.shields.io/badge/python-3.8%2B-informational?style=flat-square)](https://www.python.org/)
 [![dependencies](https://img.shields.io/badge/dependencies-纯标准库·零依赖-success?style=flat-square)](https://docs.python.org/zh-cn/3/library/index.html)
-[![license](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
+[![license](https://img.shields.io/github/license/DrAyven6657/Nasdaq_100_QDII_Fund?style=flat-square)](LICENSE)
 [![deploy](https://img.shields.io/badge/部署-Cloudflare_Pages-blueviolet?style=flat-square)](https://nasdaq-100-qdii-fund.pages.dev/)
 [![数据日更](https://github.com/DrAyven6657/Nasdaq_100_QDII_Fund/actions/workflows/update.yml/badge.svg)](https://github.com/DrAyven6657/Nasdaq_100_QDII_Fund/actions/workflows/update.yml)
 
