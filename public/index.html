@@ -150,9 +150,9 @@
   .sort-ind { color: var(--accent-soft); font-size: 11px; }
   footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 20px; }
   /* 行情三个组：三组同走统一图卡带（三列一行三张、图 165×55 对 120×40 视箱等比
-     拉伸；美国六卡 3+3 满排——指数在上一行、对应 ETF 在下一行）；组头横贯整行
-     分块（2026-12-08 晚定稿：保留地区组头——美国蓝 / 中国红 / 亚太紫），残行
-     留白、不跨列凑数 */
+     拉伸；美国三张合并卡独占一行——指数数字行嫁接在对应 ETF 卡顶部（2026-12-17））；
+     组头横贯整行分块（2026-12-08 晚定稿：保留地区组头——美国蓝 / 中国红 / 亚太紫），
+     残行留白、不跨列凑数 */
   .quotes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 14px 0; }
   .quotes-band { grid-template-columns: repeat(3, 1fr); }
   /* 三列窄卡的分时区：165×55 等比（165/120=55/40=1.375），时轴压 8.5px */
@@ -227,9 +227,21 @@
   .quote-dot.n225 { background: #e11d48; }
   .quote-dot.ks11 { background: #ea580c; }
   .quote-dot.twii { background: #8b5cf6; }
-  /* 美国指数条卡容器（2026-12-16）：桌面完全透明，三卡照旧直接参与 .quotes
-     网格；≤720px 媒体块里变身一张三行条卡 */
-  .us-idx { display: contents; }
+  /* 合并卡（2026-12-17）：三张 ETF 卡升格为「指数行 + ETF 段」的合并卡
+     （.idx-merged），指数数字行 .idx-head 嫁接卡顶。撤掉桌面定高 96px，
+     改两段式：指数行整行铺顶 + 下段主文字与 165px 分时图同行；指数行
+     与 ETF 段之间虚线分隔（沿用旧条卡的行式语言）。行内布局同旧条卡：
+     名称（flex:1）居左推着徽标，价/涨跌靠右；纽约钟在 ETF 段已有同一枚，
+     指数行不再带第二枚 */
+  .quote-card.idx-merged { height: auto; flex-wrap: wrap; align-items: center;
+    row-gap: 9px; padding-bottom: 12px; }
+  .idx-head { flex: 1 1 100%; display: flex; align-items: baseline; flex-wrap: wrap;
+    gap: 4px 10px; padding-bottom: 9px; border-bottom: 1px dashed var(--border); }
+  .idx-head .quote-name { flex: 1; margin-bottom: 0; white-space: nowrap; }
+  .idx-head .quote-price { font-size: 17px; line-height: 1.2; }
+  .idx-head .quote-price.wait { font-size: 12px; }
+  .idx-head .quote-change { margin-left: auto; }
+  .idx-head .rt-ny { display: none; }
 
   /* 指数日K线 */
   .kline-title { font-size: 15px; font-weight: 700; margin: 18px 0 10px; }
@@ -259,22 +271,32 @@
   @media (max-width: 1080px) {
     .quotes, .quotes-band { grid-template-columns: repeat(2, 1fr); }
   }
+  /* 只有 >720px 的中宽段合并卡才整行铺开（≤720 已被文件末尾的断点脚本
+     拆回条卡 + ETF 卡，ETF 卡保持旧两列排法，残行留白原则不变） */
+  @media (min-width: 721px) and (max-width: 1080px) {
+    .quote-card.idx-merged { grid-column: 1 / -1; }
+  }
   @media (max-width: 720px) {
     header h1 { font-size: 18px; }
     table { font-size: 12px; }
     /* 行情卡带两列（2026-12-16 美化：zone 标题/说明行/指数条卡通栏，其余两列） */
     .quotes, .quotes-band { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .zone-head, .zone-note { grid-column: 1 / -1; min-width: 0; }
-    /* 美国三张纯数字指数卡 → 一张三行条卡（行间虚线分隔，时间戳藏掉防重复） */
-    .us-idx { grid-column: 1 / -1; display: block; background: var(--card);
+    /* 美国组手机端（2026-12-17）：JS 断点脚本把三张合并卡拆回「一张三行
+       条卡 + 三张 ETF 卡两列」（元素 id 不随之移动，形状与旧版一致）。
+       卡内规则只做两件事：收掉合并卡的桌面专属间距与换行，把卡高内距
+       节奏交还给通用规则；条卡行式＝点+名称+徽标靠左、价+涨跌靠右、
+       行间虚线，与旧 us-idx 三行条卡同款 */
+    .quote-card.idx-merged { flex-wrap: nowrap; gap: 2px; padding-bottom: 8px; }
+    .us-idx { grid-column: 1 / -1; background: var(--card);
       border: 1px solid var(--border); border-radius: 10px; padding: 1px 14px; }
-    .us-idx .quote-card { border: 0; background: none; border-radius: 0; padding: 9px 0; }
-    .us-idx .quote-card + .quote-card { border-top: 1px dashed var(--border); }
-    .us-idx .quote-main { display: flex; align-items: baseline; gap: 10px; }
-    .us-idx .quote-name { flex: 1; white-space: nowrap; font-size: 12px; }
-    .us-idx .quote-price { font-size: 14.5px; }
-    .us-idx .quote-change { font-size: 11px; }
-    .us-idx .rt-ny { display: none; }
+    .us-idx .idx-head { flex: none; align-items: baseline; flex-wrap: nowrap; gap: 10px;
+      padding: 9px 0; border-bottom: 0; }
+    .us-idx .idx-head + .idx-head { border-top: 1px dashed var(--border); }
+    .us-idx .idx-head .quote-name { flex: 1; font-size: 12px; }
+    .us-idx .idx-head .quote-price { font-size: 14.5px; }
+    .us-idx .idx-head .quote-change { font-size: 11px; }
+    .us-idx .idx-head .rt-ny { display: none; }
     /* 带分时图的卡：文字在上、图通栏压卡底；时钟徽标放不下换行、不再被右缘裁切 */
     /* 纵向卡片必须撤掉桌面三列的定高与居中对齐，否则内容叠进下一行 */
     .quote-card { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start;
@@ -337,43 +359,44 @@
     padding: 5px 14px; border-radius: 16px; font-size: 13px; font-weight: 600;
     text-decoration: none; transition: all .15s; display: inline-block; }
   .dca-btn:hover { filter: brightness(1.18); }
-  /* ── 纳指100 前10大持仓卡（2026-12-09 教育）：QQQ 实仓口径，数据由烤库写入
-     data.js 的 qqq_holdings 块，缺数据整卡保持隐藏（同 AI 摘要脾气）。
-     宽屏名单双列（1-5 左列、6-10 右列）压高度，≤720px 退单列 ── */
-  .qh { background: var(--card); border: 1px solid var(--border); border-radius: 10px;
-    padding: 14px 18px 11px; margin: 16px 0 0; }
-  .qh-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  .qh-title { font-size: 15px; font-weight: 700; color: var(--strong); }
-  .qh-src { flex: none; font-size: 11px; color: var(--muted); border: 1px solid var(--border);
+  /* ── 「持仓」板块（2026-12-17 树图退役）：自行情监控底部抽出的独立板块，
+     前十大渐变胶囊名单做精确读数，「前10 vs 其余」由合计行一行说清；
+     菜单常驻，无数据空态。亮/暗皮肤、≤720px 单列全适配 ── */
+  .hold-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .hold-title { font-size: 16px; font-weight: 800; color: var(--strong); }
+  .hold-sub { font-size: 12px; color: var(--muted); margin-top: 3px; }
+  .hold-src { flex: none; font-size: 11px; color: var(--muted); border: 1px solid var(--border);
     border-radius: 9px; padding: 2px 9px; white-space: nowrap; }
-  .qh-pano { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden;
-    background: var(--border-soft); margin-top: 10px; }
-  .qh-pano i { display: block; height: 100%;
-    background: linear-gradient(90deg, #3b82f6, #1d4ed8); }
-  html.dark .qh-pano i { background: linear-gradient(90deg, #60a5fa, #2563eb); }
-  .qh-pano i.rest { flex: 1 1 auto; background: #cbd5e1; }
-  html.dark .qh-pano i.rest { background: #35435e; }
-  .qh-cap { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-top: 5px; }
-  .qh-cap b { color: var(--accent); font-weight: 600; }
-  html.dark .qh-cap b { color: #60a5fa; }
-  .qh-grid { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: column;
-    grid-template-rows: repeat(5, auto); column-gap: 30px; row-gap: 1px; margin-top: 8px; }
-  .qh-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 3px 0; }
-  .qh-rk { flex: none; width: 16px; text-align: center; color: var(--muted); font-size: 11px; }
-  .qh-nm { flex: none; width: 168px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  .hold-cap { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    font-size: 11px; color: var(--muted); margin-top: 8px; }
+  .hold-cap b { color: var(--accent); font-weight: 600; }
+  html.dark .hold-cap b { color: #60a5fa; }
+  .hold-list { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: column;
+    grid-template-rows: repeat(5, auto); column-gap: 26px; row-gap: 1px; margin-top: 10px;
+    background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px 16px; }
+  .hold-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 5px 6px;
+    border-radius: 8px; transition: background .15s; }
+  .hold-row:hover { background: rgba(59,130,246,.13); }
+  html.dark .hold-row:hover { background: rgba(59,130,246,.24); }
+  .hold-rk { flex: none; width: 16px; text-align: center; color: var(--muted); font-size: 11px; }
+  .hold-nm { flex: none; width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     font-weight: 600; color: var(--strong); }
-  .qh-nm em { font-style: normal; font-weight: 500; font-size: 11px; color: var(--muted); margin-left: 5px; }
-  .qh-bar { flex: 1 1 auto; height: 8px; border-radius: 4px; background: var(--border-soft);
+  .hold-nm em { font-style: normal; font-weight: 500; font-size: 11px; color: var(--muted); margin-left: 5px; }
+  .hold-bar { flex: 1 1 auto; height: 9px; border-radius: 5px; background: var(--border-soft);
     overflow: hidden; min-width: 40px; }
-  html.dark .qh-bar { background: rgba(148,163,184,.12); }
-  .qh-bar i { display: block; height: 100%; border-radius: 4px;
-    background: linear-gradient(90deg, #3b82f6, #1d4ed8); }
-  html.dark .qh-bar i { background: linear-gradient(90deg, #60a5fa, #2563eb); }
-  .qh-wt { flex: none; width: 52px; text-align: right; font-weight: 700; font-size: 12.5px;
+  html.dark .hold-bar { background: rgba(148,163,184,.12); }
+  /* 胶囊条：个股专属色打底、上沿一层高光滑面，纯 CSS 零动效成本 */
+  .hold-bar i { display: block; height: 100%; border-radius: 5px;
+    background: linear-gradient(180deg, rgba(255,255,255,.28), rgba(255,255,255,0) 55%), var(--c, #3b82f6); }
+  .hold-wt { flex: none; width: 52px; text-align: right; font-weight: 700; font-size: 12.5px;
     font-variant-numeric: tabular-nums; color: var(--strong); }
+  .hold-empty { text-align: center; padding: 72px 20px; color: var(--muted); }
+  .hold-empty-ic { font-size: 46px; line-height: 1; }
+  .hold-empty-t { font-size: 16px; font-weight: 700; color: var(--strong); margin-top: 12px; }
+  .hold-empty-d { font-size: 12.5px; margin: 8px auto 0; max-width: 430px; line-height: 1.8; }
   @media (max-width: 720px) {
-    .qh-grid { grid-template-columns: 1fr; grid-auto-flow: row; grid-template-rows: none; }
-    .qh-nm { width: 120px; }
+    .hold-list { grid-template-columns: 1fr; grid-auto-flow: row; grid-template-rows: none; padding: 6px 10px; }
+    .hold-nm { width: 118px; }
   }
   /* ── VIX 恐慌温度计通栏（2026-12-09）：美国组末尾一格通栏。VIX 是状态仪表不是
      行情数字——主视觉状态色跟「档位」走、绝不跟涨跌走（VIX 涨≠好事，跟全站红绿走
@@ -497,11 +520,12 @@
   body.side-collapsed .side-item:hover::after { opacity: 1; }
   /* 顶部唤出按钮：只有抽屉态才显示（≤760px） */
   .mbtn { display: none; }
-  /* 三板块显隐：默认全隐，路由脚本按 body[data-sec] 放行其一 */
+  /* 四板块显隐：默认全隐，路由脚本按 body[data-sec] 放行其一 */
   .page { display: none; }
   body[data-sec="monitor"] #sec-monitor,
   body[data-sec="fund"]    #sec-fund,
-  body[data-sec="kline"]   #sec-kline { display: block; }
+  body[data-sec="kline"]   #sec-kline,
+  body[data-sec="holdings"] #sec-holdings { display: block; }
   /* 板块三内部小页签：K线复盘 / 定投模拟 */
   .subtabs { display: inline-flex; gap: 6px; margin: 0 0 14px; }
   .subtabs button { border: 1px solid var(--border); background: var(--card); color: var(--muted);
@@ -608,6 +632,7 @@
     <button class="side-item active" data-sec="monitor" data-tip="行情监控" type="button"><span class="ic">📊</span><span class="lb">行情监控</span></button>
     <button class="side-item" data-sec="fund" data-tip="基金额度" type="button"><span class="ic">💰</span><span class="lb">基金额度</span></button>
     <button class="side-item" data-sec="kline" data-tip="K线与定投" type="button"><span class="ic">📈</span><span class="lb">K线与定投</span></button>
+    <button class="side-item" data-sec="holdings" data-tip="持仓" type="button"><span class="ic">🧺</span><span class="lb">持仓</span></button>
   </aside>
   <div class="side-backdrop" id="side-backdrop"></div>
 
@@ -617,44 +642,18 @@
     <!-- 说明行收短（2026-12-09，冬令/夏令具体时刻挪进悬停提示——开闭市状态
          一览由页头全球时段条承担，这里只解释「线为什么只在盘中走」） -->
     <div class="zone-note" title="美东常规时段＝北京时间冬令 22:30–05:00、夏令 21:30–04:00；免 key 分时柱只有常规时段有线。">分时线仅覆盖美东常规时段，盘前/盘后/夜盘只有价格数字实时跳动；收市后显示上一交易日全天走势。</div>
-    <!-- 美股六卡 3+3（2026-12-08 晚定稿排法）：上排三张指数卡（纳斯达克100/
-         标普500/道琼斯），下排三张对应 ETF 卡（QQQ/VOO/DIA），列内上下配对。
-         指数三卡不带分时图（12-09 曾去图、12-10 短暂改镜像、2026-12-11 定稿
-         彻底撤下——镜像与下排 ETF 卡像素级重复，纯数字卡更清爽）；线只由
-         ETF 卡承担=各自 CNBC 分钟柱。轴刻度由公共图区脚本换算（data-mkt="us"）。
-         2026-12-16：三张指数卡套一层 .us-idx——桌面 display:contents 照旧参与
-         网格；≤720px 合并成一张三行条卡（规则见 ≤720 媒体块）。 -->
-    <div class="us-idx">
-    <div class="quote-card" data-idx="纳指100">
-      <div class="quote-main">
+    <!-- 美股三张合并卡（2026-12-17 应用户要求第三次改排法）：桌面（>720px）
+         为「指数数字行 + ETF 段」合并卡——ETF 卡顶部嫁接一行指数数字行
+         （点+名称+开收徽标靠左，价格/涨跌靠右），虚线分隔；≤720px 手机端
+         由文件末尾的断点脚本拆回旧版「三行条卡 + ETF 卡两列」（元素 id
+         不随之移动，实时插件按 id 取节点，零改动）。指数行不带图（12-11
+         定稿维持），线仍由卡内 CNBC 分钟柱承担。 -->
+    <div class="quote-card idx-merged" data-idx="QQQ">
+      <div class="idx-head">
         <div class="quote-name"><span class="quote-dot ndx"></span>纳斯达克100</div>
         <div class="quote-price wait" id="price-ndx">获取中</div>
         <div class="quote-change" id="change-ndx"></div>
       </div>
-    </div>
-
-    <div class="quote-card" data-idx="标普500">
-      <div class="quote-main">
-        <div class="quote-name"><span class="quote-dot spx"></span>标普500</div>
-        <div class="quote-price wait" id="price-spx">获取中</div>
-        <div class="quote-change" id="change-spx"></div>
-      </div>
-    </div>
-
-    <!-- 道琼斯指数卡（2026-12-08 晚新增，与 DIA 配对）：指数口径，纯数字无图 -->
-    <div class="quote-card" data-idx="道琼斯">
-      <div class="quote-main">
-        <div class="quote-name"><span class="quote-dot dji"></span>道琼斯</div>
-        <div class="quote-price wait" id="price-dji">获取中</div>
-        <div class="quote-change" id="change-dji"></div>
-      </div>
-    </div>
-    </div><!-- /.us-idx -->
-    <!-- QQQ/VOO/DIA 全天候 ETF 卡（2026-12-08 新增）——美股 23 小时四段（盘前/
-         盘中/盘后/夜盘）报价全程走表，延长时段涨跌幅=与最近一次正式收盘比，
-         徽标显示当前所处阶段（盘中绿「实时」，其余黄底阶段名，周末灰「收盘」）；
-         分时线=各自 ETF 的 CNBC 分钟柱（QQQ / VOO / DIA）。 -->
-    <div class="quote-card" data-idx="QQQ">
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot qqq"></span>QQQ 纳指100ETF</div>
         <div class="quote-price wait" id="price-qqq">获取中</div>
@@ -665,7 +664,12 @@
         <div class="spark-axis" data-mkt="us"><span></span><span></span><span></span></div>
       </div>
     </div>
-    <div class="quote-card" data-idx="VOO">
+    <div class="quote-card idx-merged" data-idx="VOO">
+      <div class="idx-head">
+        <div class="quote-name"><span class="quote-dot spx"></span>标普500</div>
+        <div class="quote-price wait" id="price-spx">获取中</div>
+        <div class="quote-change" id="change-spx"></div>
+      </div>
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot voo"></span>VOO 标普500ETF</div>
         <div class="quote-price wait" id="price-voo">获取中</div>
@@ -676,7 +680,12 @@
         <div class="spark-axis" data-mkt="us"><span></span><span></span><span></span></div>
       </div>
     </div>
-    <div class="quote-card" data-idx="DIA">
+    <div class="quote-card idx-merged" data-idx="DIA">
+      <div class="idx-head">
+        <div class="quote-name"><span class="quote-dot dji"></span>道琼斯</div>
+        <div class="quote-price wait" id="price-dji">获取中</div>
+        <div class="quote-change" id="change-dji"></div>
+      </div>
       <div class="quote-main">
         <div class="quote-name"><span class="quote-dot dia"></span>DIA 道指ETF</div>
         <div class="quote-price wait" id="price-dia">获取中</div>
@@ -810,25 +819,6 @@
     </div>
   </div>
 
-  <!-- 纳指100 前10大持仓卡（2026-12-09 教育）：QQQ 实仓口径（Invesco 每日披露，
-       经 stockanalysis 转载），由烤库写入 data.js 的 qqq_holdings 块——只在北京
-       时间 06:00 班抓一次，T-1 持仓日。默认 hidden：data.js 还没有该块时整卡
-       不出现，首轮烤库后自动现身；渲染脚本在文件末尾、AI 摘要脚本之后。
-       宽屏名单双列（1-5 左列、6-10 右列）压高度，≤720px 退单列。 -->
-  <section class="qh" id="qqq-holdings" hidden>
-    <div class="qh-head">
-      <div>
-        <div class="qh-title">纳指100前10大持仓</div>
-      </div>
-      <span class="qh-src" id="qh-src"></span>
-    </div>
-    <div class="qh-pano" id="qh-pano"></div>
-    <div class="qh-cap">
-      <span>◀ 前 10 大持仓合计 <b id="qh-sum"></b></span>
-      <span>其余持仓与现金缓冲 <b id="qh-rest"></b> ▶</span>
-    </div>
-    <div class="qh-grid" id="qh-grid"></div>
-  </section>
   </section>
 
   <section class="page" id="sec-fund" aria-label="基金额度">
@@ -1051,6 +1041,32 @@
       </div>
     </div><!-- /#sub-dca -->
   </section>
+
+  <section class="page" id="sec-holdings" aria-label="持仓">
+  <!-- 持仓板块（2026-12-17 树图退役）：自行情监控底部抽出的独立板块——前十大
+       渐变胶囊名单做精确读数，「前10 vs 其余」由合计行一行说清。菜单常驻：
+       data.js 没有 qqq_holdings 或行数不足时显示空态，不整页消失。 -->
+  <div class="hold-empty" id="hold-empty">
+    <div class="hold-empty-ic">🧺</div>
+    <div class="hold-empty-t">数据未就绪</div>
+    <div class="hold-empty-d">持仓数据由每日烤库任务写入 data.js 的 qqq_holdings 块（QQQ 实仓 · Invesco 披露 · T-1）；拿到新数据后本板块自动点亮，届时无需手动刷新。</div>
+  </div>
+  <div class="hold-wrap" id="hold-wrap" hidden>
+    <div class="hold-head">
+      <div>
+        <div class="hold-title">纳指100 · QQQ 前10大持仓</div>
+        <div class="hold-sub">前十实仓精确读数 · 合计行看清「前十 vs 其余」——其余往往比任何一只都重</div>
+      </div>
+      <span class="hold-src" id="hold-src"></span>
+    </div>
+    <div class="hold-cap">
+      <span>◀ 前 10 大持仓合计 <b id="hold-sum"></b></span>
+      <span>其余持仓与现金缓冲 <b id="hold-rest"></b> ▶</span>
+    </div>
+    <div class="hold-list" id="hold-list"></div>
+    <div class="note">口径：QQQ 基金实仓（Invesco 每日披露，T-1），非指数官方权重；权重按占基金净资产计。构成会随市场涨跌与基金调仓变动，前十大的门槛每天都可能易主。</div>
+  </div>
+  </section>
 </div>
 
 <script src="kline_echarts.js"></script>
@@ -1058,45 +1074,6 @@
 <!-- v2：kline_data.js（约 2.9MB）改为懒加载——首次进入「K线与定投」板块时
      由文件末尾的路由脚本动态注入，行情/基金两板块首屏不再背这份体积；
      K线初始化（含原 kline 页的 VIX 图）相应延迟到数据就绪后统一执行 -->
-<script>
-/* 前10大持仓卡渲染：读 data.js 的 qqq_holdings（烤库 06:00 班写入，QQQ 实仓 T-1）。
-   中文名走映射表，映射表没有的新面孔自动回退英文名——前十大换公司不空白。
-   名称进 title 属性前先转义（数据是外站抓来的，不信任）。任何异常整卡保持隐藏。 */
-(function () {
-  try {
-    const box = (window.FUND_DATA || {}).qqq_holdings;
-    const el = document.getElementById('qqq-holdings');
-    if (!el || !box || !Array.isArray(box.rows)) return;
-    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g,
-      c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const CN = { AAPL: '苹果', MSFT: '微软', NVDA: '英伟达', AMZN: '亚马逊', MU: '美光',
-      TSLA: '特斯拉', AMD: '超微半导体', META: 'Meta', WMT: '沃尔玛', GOOGL: '谷歌-A',
-      GOOG: '谷歌-C', AVGO: '博通', SPCX: 'SpaceX', ASML: '阿斯麦', COST: '好市多',
-      NFLX: '奈飞', CSCO: '思科', PLTR: 'Palantir', INTC: '英特尔' };
-    const top = box.rows.filter(r => r && r.tk && typeof r.w === 'number' &&
-      isFinite(r.w) && r.w > 0 && r.w < 100).slice(0, 10);
-    if (top.length < 10) return;
-    const max = top[0].w || 1;
-    const OP = ['.95', '.85', '.75', '.66', '.58', '.52', '.46', '.42', '.38', '.34'];
-    document.getElementById('qh-pano').innerHTML = top.map((r, i) =>
-      `<i style="width:${r.w}%;opacity:${OP[i] || '.4'}" title="${esc(r.tk)} ${r.w.toFixed(2)}%"></i>`
-    ).join('') + '<i class="rest" title="其余持仓与现金缓冲"></i>';
-    document.getElementById('qh-grid').innerHTML = top.map((r, i) => {
-      const nm = CN[r.tk] || r.nm || r.tk;
-      return `<div class="qh-row"><span class="qh-rk">${i + 1}</span>` +
-        `<span class="qh-nm" title="${esc(r.nm || r.tk)}">${esc(nm)}<em>${esc(r.tk)}</em></span>` +
-        `<span class="qh-bar"><i style="width:${(r.w / max * 100).toFixed(1)}%"></i></span>` +
-        `<span class="qh-wt">${r.w.toFixed(2)}%</span></div>`;
-    }).join('');
-    const sum = top.reduce((s, r) => s + r.w, 0);
-    document.getElementById('qh-sum').textContent = sum.toFixed(1) + '%';
-    document.getElementById('qh-rest').textContent = Math.max(0, 100 - sum).toFixed(1) + '%';
-    document.getElementById('qh-src').textContent =
-      'QQQ 实仓持仓 · Invesco · 截至 ' + (box.updated || '');
-    el.hidden = false;
-  } catch (e) { /* 数据形态异常：整卡保持 hidden，不拦页面其余脚本 */ }
-})();
-</script>
 <script>
 /* echarts 组件库本地缓存：页面加载过一次后存入 localStorage，之后访客秒开。
    升级 echarts.min.js 时请同步把 KEY 里的版本号改一下，旧缓存自动失效。 */
@@ -1118,6 +1095,69 @@
       }
     }).catch(function () {});
   });
+})();
+</script>
+<script>
+/* ── 持仓板块渲染（2026-12-17 树图退役，纯名单版）：读 data.js 的
+     qqq_holdings——06:00 班烤库写入，主源 Invesco 官方 dng-api（失败自动
+     回落 stockanalysis 转载），两者行结构一致。前十大渐变胶囊名单精确读数，
+     胶囊以个股专属色打底；「前10 vs 其余」占比由合计行一行承载。
+   行为细则：名字进 innerHTML/title 前一律转义（数据来自外站，不信任）。
+     任何异常退到空态，不拦页面其余脚本。 */
+(function () {
+  var emptyEl = document.getElementById('hold-empty');
+  var wrapEl = document.getElementById('hold-wrap');
+  function showEmpty() {
+    if (wrapEl) wrapEl.hidden = true;
+    if (emptyEl) emptyEl.hidden = false;
+  }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g,
+      c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  try {
+    const box = (window.FUND_DATA || {}).qqq_holdings;
+    if (!box || !Array.isArray(box.rows)) { showEmpty(); return; }
+    const top = box.rows.filter(r => r && r.tk && typeof r.w === 'number' &&
+      isFinite(r.w) && r.w > 0 && r.w < 100).slice(0, 10);
+    if (top.length < 10) { showEmpty(); return; }
+    /* 中文名映射表：没有的新面孔自动回退英文名——前十大换公司不空白 */
+    const CN = { AAPL: '苹果', MSFT: '微软', NVDA: '英伟达', AMZN: '亚马逊', MU: '美光',
+      TSLA: '特斯拉', AMD: '超微半导体', META: 'Meta', WMT: '沃尔玛', GOOGL: '谷歌-A',
+      GOOG: '谷歌-C', AVGO: '博通', SPCX: 'SpaceX', ASML: '阿斯麦', COST: '好市多',
+      NFLX: '奈飞', CSCO: '思科', PLTR: 'Palantir', INTC: '英特尔' };
+    /* 个股专属色：亮暗皮肤同一底色，砖缝由描边区分；映射外的新面孔按
+       名次取备用色板，色彩仍然稳定可辨 */
+    const PAL = { AAPL: '#64748b', MSFT: '#2563eb', NVDA: '#15803d', AMZN: '#f59e0b',
+      MU: '#0891b2', META: '#7c3aed', TSLA: '#dc2626', AMD: '#ea580c',
+      WMT: '#0d9488', GOOGL: '#db2777', GOOG: '#3b82f6', AVGO: '#9333ea',
+      SPCX: '#475569', ASML: '#0ea5e9' };
+    const FALLBACK = ['#2563eb', '#0d9488', '#7c3aed', '#f59e0b', '#db2777',
+      '#0891b2', '#dc2626', '#6366f1', '#0ea5e9', '#475569'];
+    const colorOf = (tk, i) => PAL[tk] || FALLBACK[i % FALLBACK.length];
+    const sum = top.reduce((s, r) => s + r.w, 0);
+    const rest = Math.max(0, 100 - sum);
+
+    /* 名单：1-5 左列、6-10 右列（grid-auto-flow: column，≤720px 退单列） */
+    const listEl = document.getElementById('hold-list');
+    const max = top[0].w || 1;
+    listEl.innerHTML = top.map((r, i) => {
+      const nm = CN[r.tk] || r.nm || r.tk;
+      return '<div class="hold-row" data-i="' + i + '" style="--c:' + colorOf(r.tk, i) + '">' +
+        '<span class="hold-rk">' + (i + 1) + '</span>' +
+        '<span class="hold-nm" title="' + esc(r.nm || r.tk) + '">' + esc(nm) +
+        '<em>' + esc(r.tk) + '</em></span>' +
+        '<span class="hold-bar"><i style="width:' + (r.w / max * 100).toFixed(1) + '%"></i></span>' +
+        '<span class="hold-wt">' + r.w.toFixed(2) + '%</span></div>';
+    }).join('');
+    document.getElementById('hold-sum').textContent = sum.toFixed(1) + '%';
+    document.getElementById('hold-rest').textContent = rest.toFixed(1) + '%';
+    document.getElementById('hold-src').textContent =
+      (box.source === 'invesco' ? 'Invesco 官方披露' : 'Invesco · 经 stockanalysis') +
+      ' · 截至 ' + (box.updated || '');
+    wrapEl.hidden = false;
+    emptyEl.hidden = true;
+  } catch (e) { showEmpty(); /* 数据/渲染异常：退空态，不拦其余脚本 */ }
 })();
 </script>
 <script>
@@ -3247,12 +3287,13 @@ window.__dcaBoot = prepSeries;
 
 <script>
 /* ── v2 单页路由：左侧菜单板块切换 + hash 路由 + 菜单收起/抽屉 + kline_data.js 懒加载 ──
-   板块显隐：body[data-sec]（monitor | fund | kline）；板块三内部：body[data-sub]
+   板块显隐：body[data-sec]（monitor | fund | kline | holdings）；板块三内部：body[data-sub]
   （kline | dca）。hash 约定：#monitor / #fund / #kline / #kline-dca（kline 且选中
-   定投页签），刷新与前进后退都能把板块/页签还原。收起状态记忆在 localStorage。 */
+   定投页签）/ #holdings（持仓板块，2026-12-16 新增），刷新与前进后退都能把
+   板块/页签还原。收起状态记忆在 localStorage。 */
 (function () {
   var body = document.body;
-  var SECS = ['monitor', 'fund', 'kline'];
+  var SECS = ['monitor', 'fund', 'kline', 'holdings'];
   function isMobile() { return window.matchMedia && matchMedia('(max-width: 760px)').matches; }
 
   /* ---- kline_data.js 懒加载（约 2.9MB）：首次进入「K线与定投」板块才拉取 ----
@@ -3322,6 +3363,7 @@ window.__dcaBoot = prepSeries;
     if (h === 'kline-dca') { setSec('kline', false); setSub('dca', false); }
     else if (h === 'kline') { setSec('kline', false); setSub('kline', false); }
     else if (h === 'fund') { setSec('fund', false); }
+    else if (h === 'holdings') { setSec('holdings', false); }
     else { setSec('monitor', false); }
   }
   window.addEventListener('hashchange', route);
@@ -3369,6 +3411,44 @@ window.__dcaBoot = prepSeries;
   });
 
   route();   // 首次进入：按当前 hash 落位（无 hash → 监控板块）
+})();
+</script>
+
+<script>
+/* ── 美股合并卡 ↔ 手机条卡 布局断点搬移（2026-12-17）──
+   桌面（>720px）：三张「指数行 + ETF 段」合并卡。≤720px 手机端恢复旧版
+   形状：一张三行指数条卡 + 三张 ETF 卡两列。同一 DOM 两副骨架——断点翻转
+   时把 .idx-head 在「卡内顶行」与「.us-idx 条卡」之间整组搬移，元素 id 不
+   随之移动：实时插件每次都按 getElementById 重新取节点（paintQuote/时钟
+   刷新同招），搬移对它透明。脚本自封闭全兜底，失败最多丢形状不丢数据。 */
+(function () {
+  var mq = window.matchMedia('(max-width: 720px)'), strip = null;
+  function cards() { return Array.prototype.slice.call(document.querySelectorAll('.quote-card.idx-merged')); }
+  function gather() {           /* 手机：三行指数收拢进条卡，插在 ETF 卡之前 */
+    if (strip) return;
+    var cs = cards(), heads = [];
+    cs.forEach(function (c) { var h = c.querySelector('.idx-head'); if (h) heads.push(h); });
+    if (!heads.length) return;
+    strip = document.createElement('div');
+    strip.className = 'us-idx';
+    strip.setAttribute('aria-label', '美股三大指数');
+    heads.forEach(function (h) { strip.appendChild(h); });
+    cs[0].parentNode.insertBefore(strip, cs[0]);
+  }
+  function scatter() {          /* 桌面：条卡解散，指数行按原次序回各卡顶 */
+    if (!strip) return;
+    var cs = cards(), hs = Array.prototype.slice.call(strip.children);
+    if (strip.parentNode) strip.parentNode.removeChild(strip);
+    strip = null;
+    cs.forEach(function (c, i) { if (hs[i]) c.insertBefore(hs[i], c.firstChild); });
+  }
+  function apply() { try { mq.matches ? gather() : scatter(); } catch (e) { /* 形状失败不连坐行情 */ } }
+  if (mq.addEventListener) mq.addEventListener('change', apply);
+  else if (mq.addListener) mq.addListener(apply);
+  /* 兜底：个别 WebView/模拟视口的 mq change 会迟到甚至丢——resize 每拍重试，
+     gather/scatter 都先查现状（strip 在不在）再动手，反复调用也可能重复插入 */
+  window.addEventListener('resize', apply);
+  apply();
 })();
 </script>
 </body>
