@@ -1,5 +1,11 @@
 # 指数罗盘（行情 · 额度 · 温度）
 
+[![python](https://img.shields.io/badge/python-3.8%2B-informational?style=flat-square)](https://www.python.org/)
+[![dependencies](https://img.shields.io/badge/dependencies-纯标准库·零依赖-success?style=flat-square)](https://docs.python.org/zh-cn/3/library/index.html)
+[![license](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
+[![deploy](https://img.shields.io/badge/部署-Cloudflare_Pages-blueviolet?style=flat-square)](https://nasdaq-100-qdii-fund.pages.dev/)
+[![数据日更](https://github.com/DrAyven6657/Nasdaq_100_QDII_Fund/actions/workflows/update.yml/badge.svg)](https://github.com/DrAyven6657/Nasdaq_100_QDII_Fund/actions/workflows/update.yml)
+
 一个**零成本、无需服务器**的静态网页：监控纳斯达克100 / 标普500 / 纳指科技 QDII 基金（场外 A 类）的申购状态与限购额度，配一格实时行情面板（美国组＝纳指100 / 标普500 / 道琼斯 + QQQ / VOO / DIA 三张全天候 ETF 卡 + 恐慌指数 VIX 通栏；中国组＝上证指数 / 创业板指 / 恒生科技 / 南方红利低波50 / 台湾加权）、六年指数加三十年级别美股的日 K 复盘与历史定投回测。暗色 / 亮色主题自适应，每日定时自动更新，数据抓取纯 Python 标准库实现。
 
 > 🌐 **在线访问：[https://www.chitong-indextracking.xyz/](https://www.chitong-indextracking.xyz/)**
@@ -101,8 +107,9 @@ python -m http.server 9876 --directory public   # 浏览器开 http://127.0.0.1:
 ```
 ├── 启动.bat                       # Windows 双击即用：更新数据 + 打开页面
 ├── scrape.py                      # 核心抓取脚本：基金全量 + 行情卡快照分时 + QQQ 持仓（Python 标准库，无第三方依赖）
-├── kline_data.py                  # 六指数历史日K + 纳指100 拼接 + VIX 全历史 + 回测净值（每日自动调用，也可单独运行）
-├── kline_prefix.json              # 纳指100 拼接前缀缓存（本地构建用，不上线）
+├── kline_data.py                  # 六指数历史日K + 纳指100（冻结基底 + CNBC 日增量）+ VIX 全历史 + 回测净值（每日自动调用，也可单独运行）
+├── ndx_locked.json                      # 纳指100 日K冻结基底（2001 年起 ~6500 根；日常烤库只读它、再向 CNBC 补新柱）
+├── kline_prefix.json              # 纳指100 拼接前缀缓存（仅冷启动重建时用，不上线）
 ├── kline_data_pages_backup.js     # 上一版日K数据的兜底副本（本地构建用，不上线）
 ├── .github/workflows/update.yml   # 定时抓取（UTC crons → 北京 15:10 / 16:10 + 06:00 / 16:00 兜底）
 ├── docs/                          # Cloudflare Worker 逐版源码归档（v3.6–v3.12）与部署笔记
@@ -129,7 +136,7 @@ python -m http.server 9876 --directory public   # 浏览器开 http://127.0.0.1:
 | 行情卡分时线 | A 股 / 港股：腾讯分钟线（经 Worker `/tminute`，东财 `/trends` 兜底）；美股 QQQ / VOO / DIA 与台湾：CNBC ts-api 分钟柱（经 Worker `/apchart` 透传 + 浏览器直连兜底） |
 | VIX 恐慌温度计 | 现价实时腿＝CNBC（`/apquote?symbols=.VIX`，Worker 优先、直连兜底）；近 1 年历史＝Yahoo `^VIX` 全历史日 K（经 `/kline?vendor=yahoo`，1990-01-02 起，kline_data.py 烤库入库） |
 | 纳指100 持仓表 | stockanalysis.com 转载 Invesco 官方持仓（每日 06:00 班抓一次，写入 data.js 的 `qqq_holdings` 块） |
-| 指数历史日 K · 纳指100（2014-02 起） | 新浪美股 `.ndx`（经 Worker `/kline` 代取） |
+| 指数历史日 K · 纳指100（2001 起：2026-12-15 前冻结，此后每日追加） | 冻结基底 ndx_locked.json + CNBC ts-api 日线 .NDX 增量（kline_data.py 直连，与旧新浪 .ndx 同价位：重叠一年 OHLC 差 ≤0.006；CNBC 挂了本班自动维持旧基底） |
 | 指数历史日 K · 标普500（1986 起，前复权） | 东方财富 `100.SPX`（经 Worker `/kline` 代取） |
 | 指数历史日 K · 道琼斯（1990-04 起） | 东方财富 `100.DJIA`（经 Worker `/kline` 代取） |
 | 指数历史日 K · 上证指数（1990 起） | 新浪 `sh000001`（经 Worker `/kline` 代取） |
@@ -144,7 +151,7 @@ python -m http.server 9876 --directory public   # 浏览器开 http://127.0.0.1:
 - **代销额度** = 天天基金等第三方渠道的单日限购金额，来自基金详情页，随公告每日更新。暂停申购 / 暂不销售的基金会清空残留的旧额度（避免误导），并且前者不显示限购金额。
 - **近 1 年收益率**优先取天天基金官方字段（已复权、含分红再投）；缺失时依次回退到累计净值走势、单位净值走势计算。不能用单位净值直算——分红 / 份额折算会把收益算成大幅亏损。
 - **均线口径**：MA 均线按全部历史收盘价计算后再截取显示（而非仅在当前视图内计算），因此「近1月」等短区间下 MA50 / MA200 也完整可见。
-- **纳指100 历史拼接**：新浪美股真指数 `.ndx` 仅收录 2014-02-18 之后，更早段用 Invesco QQQ（跟踪纳指100 的 ETF）的前复权价按「接缝比例」整体折算后拼接——接缝日 2014-02-18 处「QQQ 末日折算收盘 = 指数首日开盘」，序列零跳变；比例每日按两侧重叠末日重算，QQQ 抓取失败时自动沿用旧拼接前缀。拼接段仅作长期趋势参考（成交量口径不同），页面上有灰色小字注明。
+- **纳指100 历史拼接**：新浪美股真指数 `.ndx` 仅收录 2014-02-18 之后，更早段用 Invesco QQQ（跟踪纳指100 的 ETF）的前复权价按「接缝比例」整体折算后拼接——接缝日 2014-02-18 处「QQQ 末日折算收盘 = 指数首日开盘」，序列零跳变；比例每日按两侧重叠末日重算，QQQ 抓取失败时自动沿用旧拼接前缀。拼接段仅作长期趋势参考（成交量口径不同），页面上有灰色小字注明。**2026-12-16 起新浪日更路径退役**（烤库时点距纽约收盘仅 11 分钟，收档竞速常见缺当日柱）：整段序列冻结为 ndx_locked.json（2026-12-15 前 6523 根，只读不改），日常烤库只向 CNBC 日线接口按日期桥接追加基底之后的新柱（kline_data.py cnbc_daily_tail）；CNBC 中断时本班自动维持旧基底、下一班再补，停烤一年以内都不会缺柱。增量段成交量与冻结段口径不同（相差约 3 倍、无固定比例），不影响价格，子图仅作趋势参考。
 - **美股分时口径**：指数三卡（纳指100 / 标普500 / 道琼斯）只承担数字；分时曲线由对应 ETF 卡承担——QQQ / VOO / DIA 的分钟线走 CNBC ts-api（东财分时通道对 Cloudflare 机房成波封禁，已弃用），涨跌幅按「现价 − 最近正式收盘」自算，延长时段不横跳。
 - **A股 / 港股 / ETF 分时口径**：A 股与港股为腾讯分钟线（午休行自动省略）；南方红利低波50 为沪市 ETF `sh515450` 场内点位（与页脚定投的 008163 联接基金同标的），收盘后自动裁掉 15:00–15:30 的盘后固定价格行，齐平全天 241 槽；昨收基准取接口自带字段（与分钟线同一次应答，量纲恒一致）。迷你图仅用于看形态，不展示数值。
 - **行情卡配色口径**：涨跌颜色只由「现价 vs 昨日收盘」决定涨跌幅红绿与分时线红绿，暗色 / 亮色两套主题各自成套，杜绝「数字与线颜色打架」的歧义。
@@ -181,3 +188,7 @@ FUNDS = [
 ## ⚠️ 免责声明
 
 本工具仅做数据聚合与展示，数据来自公开接口，可能存在延迟或错误，不构成任何投资建议。
+
+## 📄 License
+
+本项目基于 [MIT License](LICENSE) 开源——可自由使用、修改、分发、商用，唯需在分发副本中保留原版权声明。
