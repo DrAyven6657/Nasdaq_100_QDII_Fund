@@ -49,8 +49,8 @@
 | 角色 | 载体 | 职责 |
 |---|---|---|
 | 前端托管 | Cloudflare Pages（发布 public/ 目录、绑定自有域名） | 页面、样式、图表渲染全部在访客浏览器本地完成 |
-| 实时代理 + 定时调度 | Cloudflare Worker（v3.12，`docs/` 有逐版归档） | 九条路由的行情跨域代理（新浪 / 腾讯 / 东财 / CNBC / Yahoo）；烤库窗口由 cron 每 10 分钟醒一次，按「分班窗口 + 收盘钟 + 本班未烤过」三道闸判定后经 GitHub API 发 `workflow_dispatch`：美股班（北京 05:10-09:00，纽约钟 ≥16:05）与下午班（北京 16:30-18:00，A 股/港股收盘托底）。两把钥匙：`GH_TOKEN`（fine-grained PAT，Actions: Read and write）与 `DISPATCH_KEY`（手动测试口令） |
-| 定时抓取 | GitHub Actions | 收到 dispatch 或自家 cron 后运行 `scrape.py` + `kline_data.py`：22 只基金的净值 / 申购状态 / 限购额度、六指数历史日 K、VIX 全历史、QQQ 持仓表（每日 06:00 班）与行情卡快照分时，提交进仓库 |
+| 实时代理 + 定时调度 | Cloudflare Worker（v3.13，`docs/` 有逐版归档） | 九条路由的行情跨域代理（新浪 / 腾讯 / 东财 / CNBC / Yahoo）；烤库窗口由 cron 每 10 分钟醒一次，按「分班窗口 + 收盘钟 + 本班未烤过」三道闸判定后经 GitHub API 发 `workflow_dispatch`：美股班（北京 05:10-09:00，纽约钟 ≥16:05）与下午班（北京 16:30-18:00，A 股/港股收盘托底）。三把钥匙：`GH_TOKEN`（fine-grained PAT，Actions: Read and write）、`DISPATCH_KEY`（手动测试口令）与可选的 `ALERT_WEBHOOK`（发令失败/缺 token 等告警 webhook，v3.13 新增） |
+| 定时抓取 | GitHub Actions | 收到 dispatch 或自家 cron 后运行 `scrape.py` + `kline_data.py`：22 只基金的净值 / 申购状态 / 限购额度、六指数历史日 K、VIX 全历史、QQQ 持仓表（北京时间 05:00 起每日首个班次抓一次）与行情卡快照分时，提交进仓库 |
 | 手动入口 | 本机 `启动.bat` / `scrape.py` | 随时双击立即更新一次数据并打开页面 |
 
 Worker 九条路由：根路由转发新浪实时行情（GBK 原样 + 跨域头）；`/kline` 转发历史日 K（新浪 / 新浪美股 / 东财 / Yahoo，`vendor=yahoo` 供 ^VIX 全历史与纳指拼接前缀）；`/trends` 转发东财分时；`/quote` 转发东财实时快照；`/tminute` 转发腾讯 A 股分钟线（分时主源）；`/apquote` / `/apchart` 转发 CNBC 亚太与美股 ETF 快照、分钟柱（符号走白名单，v3.12 起放行 `?symbols=` 参数）；`/ytest` 为 Yahoo 可达性自检；`/dispatch` 是烤库手动测试口（`?key=` 须与 `DISPATCH_KEY` 一致）。
@@ -87,15 +87,14 @@ python -m http.server 9876 --directory public   # 浏览器开 http://127.0.0.1:
 
 ## ⏰ 每日定时自动更新（基金净值 / 指数行情）
 
-**烤库窗口由 Cloudflare Worker 调度（v3.12，分两班）**：Worker cron（推荐写法 `*/10 * * * *`，全天响铃）每 10 分钟醒一次，看北京钟落在哪个窗口就按哪班规矩审，gate 全过才经 GitHub API 触发一次 `workflow_dispatch`：
+**烤库窗口由 Cloudflare Worker 调度（v3.13，分两班）**：Worker cron（推荐写法 `*/10 * * * *`，全天响铃）每 10 分钟醒一次，看北京钟落在哪个窗口就按哪班规矩审，gate 全过才经 GitHub API 触发一次 `workflow_dispatch`；发令前还会查本班 Actions 运行记录——已有排队/运行中/成功任务就跳过，`workflow_dispatch` 每班封顶 2 次（v3.13）：
 
 - **美股班（北京 05:10-09:00，纽约 16:00 收盘后）**：纽约周一~周五钟过 16:05（收盘定盘，杜绝活柱，夏冬令时自动适配）＋线上 `data.json` 的 updated 早于北京今天 05:00（今日还没烤过）。
 - **下午班（北京 16:30-18:00，A股 15:00 / 港股 16:00 收盘后托底）**：北京周一~周五即可＋updated 早于北京今天 16:00——GitHub 的 16:00 / 16:10 两班任一跑成即算已烤过，只有双双丢班时 Worker 才从 16:30 起每 10 分钟补位。
 
-「拿到了就不重复烤」由新鲜度判定直接实现；假日数据无变化、Actions 不提交，Worker 全窗空转也无害。**手动补一发**：修配钥匙或调度失灵时，浏览器开 `https://<Worker域名>/dispatch?key=<DISPATCH_KEY>&force=1` 可跳过新鲜度闸立即补烤一次，见到 `"dispatched":true` 即发令成功。
+「拿到了就不重复烤」由新鲜度判定直接实现；假日数据无变化、Actions 不提交（`updated` 只在实质数据变化时推进），Worker 发令前还会看本班 GitHub 运行记录，不会整窗重复发令。**手动补一发**：修配钥匙或调度失灵时，浏览器开 `https://<Worker域名>/dispatch?key=<DISPATCH_KEY>&force=1` 可跳过新鲜度闸立即补烤一次，见到 `"dispatched":true` 即发令成功。可选配置 `ALERT_WEBHOOK`（接收 POST JSON `{text,content}` 的 webhook）：发令失败、缺 `GH_TOKEN`、查询运行记录失败或本班 Actions 任务失败时限流告警（同类 30 分钟一次）。
 
-**A股 / 港股窗口仍是 GitHub 自家 cron**：`.github/workflows/update.yml` 在北京时间 15:10（上证/创业板收盘）与 16:10（恒生科技收盘）各烤一次，另留 06:00 / 16:00 两个原生兜底班（Worker 或 token 失灵时的保险丝；06:00 班
-兼抓 QQQ 持仓表）。所有班次都：
+**A股 / 港股窗口仍是 GitHub 自家 cron**：`.github/workflows/update.yml` 在北京时间 15:10（上证/创业板收盘）与 16:10（恒生科技收盘）各烤一次，另留 06:00 / 16:00 两个原生兜底班（Worker 或 token 失灵时的保险丝）。QQQ 持仓表不再绑定 06:00 班：北京时间 05:00 起每日首个跑成的班次抓一次（Worker 05:10 美股班或延迟的 GitHub 兜底班都算；`qqq_holdings.fetched_at` 记录抓取日期去重），00:00-04:59 美股收盘前的班次不抓。所有班次都：
 
 1. 运行 `python scrape.py`（基金全量 + 行情卡快照分时 + QQQ 持仓）与 `python kline_data.py`（六指数日 K + VIX 历史 + 回测净值）；
 2. 将 public/ 下的数据文件提交进仓库，Cloudflare Pages 随之自动重新发布（数据无变化则跳过提交）。
@@ -112,7 +111,7 @@ python -m http.server 9876 --directory public   # 浏览器开 http://127.0.0.1:
 ├── kline_prefix.json              # 纳指100 拼接前缀缓存（仅冷启动重建时用，不上线）
 ├── kline_data_pages_backup.js     # 上一版日K数据的兜底副本（本地构建用，不上线）
 ├── .github/workflows/update.yml   # 定时抓取（UTC crons → 北京 15:10 / 16:10 + 06:00 / 16:00 兜底）
-├── docs/                          # Cloudflare Worker 逐版源码归档（v3.6–v3.12）与部署笔记
+├── docs/                          # Cloudflare Worker 逐版源码归档（v3.6–v3.13）与部署笔记
 └── public/                        # 网站文件夹 —— Cloudflare Pages 直接发布这一整个目录
     ├── index.html                 # 主页面（额度表 + 行情面板 + VIX 通栏 + 日K线）
     ├── kline.html                 # 独立的指数日K线页面
@@ -135,7 +134,7 @@ python -m http.server 9876 --directory public   # 浏览器开 http://127.0.0.1:
 | 行情卡实时报价（页面打开时） | 新浪 `hq.sinajs.cn`（美股 `gb_` 六码、A股 `sh000001` / `sz399006`、港股 `rt_hkHSTECH`、沪市 ETF `sh515450`，经 Worker 根路由；东财 `ulist` 经 `/quote` 兜底）；台湾加权与亚太走 CNBC（`/apquote`） |
 | 行情卡分时线 | A 股 / 港股：腾讯分钟线（经 Worker `/tminute`，东财 `/trends` 兜底）；美股 QQQ / VOO / DIA 与台湾：CNBC ts-api 分钟柱（经 Worker `/apchart` 透传 + 浏览器直连兜底） |
 | VIX 恐慌温度计 | 现价实时腿＝CNBC（`/apquote?symbols=.VIX`，Worker 优先、直连兜底）；近 1 年历史＝Yahoo `^VIX` 全历史日 K（经 `/kline?vendor=yahoo`，1990-01-02 起，kline_data.py 烤库入库） |
-| 纳指100 持仓表 | stockanalysis.com 转载 Invesco 官方持仓（每日 06:00 班抓一次，写入 data.js 的 `qqq_holdings` 块） |
+| 纳指100 持仓表 | Invesco 官方数据 API（dng-api，前 10 大 + `effectiveDate`；失败自动回落 stockanalysis.com 转载，前 25 大）。北京时间 05:00 起每日首个班次抓一次，写入 data.js 的 `qqq_holdings` 块 |
 | 指数历史日 K · 纳指100（2001 起：2026-12-15 前冻结，此后每日追加） | 冻结基底 ndx_locked.json + CNBC ts-api 日线 .NDX 增量（kline_data.py 直连，与旧新浪 .ndx 同价位：重叠一年 OHLC 差 ≤0.006；CNBC 挂了本班自动维持旧基底） |
 | 指数历史日 K · 标普500（1986 起，前复权） | 东方财富 `100.SPX`（经 Worker `/kline` 代取） |
 | 指数历史日 K · 道琼斯（1990-04 起） | 东方财富 `100.DJIA`（经 Worker `/kline` 代取） |

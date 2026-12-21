@@ -417,7 +417,26 @@ def _cnbc_minutes(symbol):
     import urllib.parse
     url = (f"https://ts-api.cnbc.com/harmony/app/charts/unix/{t0}/{t1}.json"
            f"?symbol={urllib.parse.quote(symbol)}")
-    j = json.loads(fetch(url, referer="https://www.cnbc.com/"))
+    # 2026-12-21：CNBC 会出现 200 空应答/坏 JSON；fetch 只重试 HTTP 异常，
+    # 这里对空应答与解析失败同样退避重试 3 次，仍失败返回 None（绝不炸掉整班烤库）
+    j = None
+    last_err = None
+    for attempt in range(3):
+        try:
+            txt = fetch(url, referer="https://www.cnbc.com/", retry=1)
+            if not txt or not txt.strip():
+                raise ValueError("空应答")
+            j = json.loads(txt)
+            if not isinstance(j, dict):
+                raise ValueError(f"非对象 JSON: {type(j).__name__}")
+            break
+        except Exception as e:  # noqa
+            last_err = e
+            j = None
+            time.sleep(1.0 * (attempt + 1))
+    if j is None:
+        print(f"  [警告] CNBC 分时 {symbol} 解析失败（3 次尝试）: {last_err}")
+        return None
     bars = ((j.get("barData") or {}).get("priceBars")) or []
     off = _ny_utc_offset()
     pts = []
@@ -492,7 +511,11 @@ def fetch_index_minutes(index_quotes=None):
     result = {}
     # ── 美股 ETF 三键：CNBC 分钟柱（东财分时 2026-12-08 弃用；指数三卡同日起去线）──
     for name, symbol in us_symbols.items():
-        got = _cnbc_minutes(symbol)
+        try:
+            got = _cnbc_minutes(symbol)
+        except Exception as e:  # noqa
+            got = None
+            print(f"  [警告] {name} 分时解析异常: {e}")
         if got and len(got) >= MIN_PTS.get(name, 5):
             pq = index_quotes.get(symbol) or {}
             pre = None
@@ -697,6 +720,43 @@ def pick_qqq_holdings():
         return old or None
 
 
+def _content_signature(doc):
+    """实质内容签名：剔除每班必变的 updated / fetched_at 字段，用于判断本班
+    是否有真实数据变化（无变化就不推进 updated，也不产生空提交）。"""
+    d = dict(doc or {})
+    d.pop("updated", None)
+    q = d.get("qqq_holdings")
+    if isinstance(q, dict):
+        q = dict(q)
+        q.pop("fetched_at", None)
+        d["qqq_holdings"] = q
+    return json.dumps(d, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+
+
+def _load_old_doc():
+    try:
+        if os.path.exists(OUT_FILE):
+            return json.load(open(OUT_FILE, encoding="utf-8"))
+    except Exception:  # noqa
+        pass
+    return None
+
+
+def _settle_timestamps(out, old_doc):
+    """实质内容没变（仅 updated/fetched_at 变了）就沿用旧时间戳——
+    ① update.yml 的「数据无变化，跳过提交」才真正生效；
+    ② 上游全挂沿用旧值时 updated 不会跳到当前时间，页面/Worker 不被伪新鲜蒙蔽。
+    返回 True 表示已判定为无实质变化。"""
+    if isinstance(old_doc, dict) and old_doc.get("updated") \
+            and _content_signature(old_doc) == _content_signature(out):
+        out["updated"] = old_doc["updated"]
+        old_q = old_doc.get("qqq_holdings") or {}
+        if isinstance(out.get("qqq_holdings"), dict) and old_q.get("fetched_at"):
+            out["qqq_holdings"]["fetched_at"] = old_q["fetched_at"]
+        return True
+    return False
+
+
 # ---------------------------------------------------------------- 主流程
 def main():
     start = time.time()
@@ -809,8 +869,12 @@ def main():
         index_quotes.pop(dead, None)
     print(f"  指数点位: {', '.join(k + ' ' + str(v.get('price')) for k, v in index_quotes.items())}")
 
-    # 指数当日分时（卡片迷你走势线底图）
-    index_minutes = fetch_index_minutes(index_quotes)
+    # 指数当日分时（卡片迷你走势线底图）；整步异常也只降级为沿用旧值，不阻断落盘
+    try:
+        index_minutes = fetch_index_minutes(index_quotes)
+    except Exception as e:  # noqa
+        print(f"  [警告] 分时抓取异常，整表沿用旧值: {e}")
+        index_minutes = {}
     # 兜底：单只指数分时抓空时逐只沿用上一次的底图（东财 520 闪断常见）。
     # 这里必须逐只补：pre 和 pts 是一对，烤库丢哪只指数，哪只卡片就缺失同量纲基准，
     # 页面若有错误量纲的兜底路径会把整条曲线压成一条直线
@@ -846,13 +910,19 @@ def main():
         "qqq_holdings": qqq_holdings,
         "vix_hist": vix_hist,
     }
-    payload = json.dumps(out, ensure_ascii=False, indent=2)
-    with open(OUT_FILE, "w", encoding="utf-8") as f:
-        f.write(payload)
-    # 额外输出 data.js：供 index.html 用 <script> 加载，
-    # 这样浏览器直接双击 index.html（file:// 协议）也能显示，无需本地 HTTP 服务。
-    with open(JS_FILE, "w", encoding="utf-8") as f:
-        f.write("window.FUND_DATA = " + payload + ";\n")
+    # 2026-12-21：实质内容没变（仅 updated/fetched_at 变了）就沿用旧时间戳，
+    # 并且不重写 data.json/data.js——保证 update.yml 的「无变化跳过提交」真正生效
+    unchanged = _settle_timestamps(out, _load_old_doc())
+    if unchanged and os.path.exists(OUT_FILE) and os.path.exists(JS_FILE):
+        print("  数据无实质变化，沿用旧 data.json/data.js（不重写）")
+    else:
+        payload = json.dumps(out, ensure_ascii=False, indent=2)
+        with open(OUT_FILE, "w", encoding="utf-8") as f:
+            f.write(payload)
+        # 额外输出 data.js：供 index.html 用 <script> 加载，
+        # 这样浏览器直接双击 index.html（file:// 协议）也能显示，无需本地 HTTP 服务。
+        with open(JS_FILE, "w", encoding="utf-8") as f:
+            f.write("window.FUND_DATA = " + payload + ";\n")
 
     # 指数日K（供 K线图加载）
     write_kline_data()
@@ -860,7 +930,7 @@ def main():
     # 简要汇总
     ok = sum(1 for x in funds if x["nav"])
     print(f"  完成：{ok}/{len(funds)} 只基金有净值数据，用时 {time.time()-start:.1f}s")
-    print(f"  已写入 {OUT_FILE}")
+    print(f"  沿用 {OUT_FILE}（无实质变化）" if unchanged else f"  已写入 {OUT_FILE}")
 
 
 if __name__ == "__main__":

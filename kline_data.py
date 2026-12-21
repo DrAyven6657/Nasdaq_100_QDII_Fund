@@ -346,6 +346,34 @@ def _clip_rows(rows):
     return [r for r in rows if r["d"] >= KLINE_CLIP_START]
 
 
+def _drop_placeholder_tail(rows):
+    """剔除尾部预开市占位行：东财盘前会吐出 o=h=l=c、成交量远低于近期中位的
+    当日行（实测恒生科技 2026-12-18 盘前：四价全平、量仅约正常的 1/58）。
+    只查尾部且要求量能同时异常低，避免误伤真实的缩量平盘日。"""
+    if not rows:
+        return rows
+    out = list(rows)
+    while len(out) >= 2:
+        r = out[-1]
+        try:
+            if not (r["o"] == r["h"] == r["l"] == r["c"]):
+                break
+        except (KeyError, TypeError):
+            break
+        prev = [x["v"] for x in out[-11:-1]
+                if isinstance(x, dict) and isinstance(x.get("v"), (int, float)) and x["v"] > 0]
+        if not prev:
+            break
+        med = sorted(prev)[len(prev) // 2]
+        v = r.get("v")
+        if not (isinstance(v, (int, float)) and v < med * 0.25):
+            break
+        out.pop()
+        print(f"  [过滤] {r.get('d')} 疑似预开市占位行"
+              f"（OHLC 全平，量 {v} 远低于近期中位 {med:.0f}）")
+    return out
+
+
 def _pack(rows):
     """dict 行压缩为紧凑数组 [日期,开,收,高,低,量] 再序列化（省去每行重复的键名）。"""
     return [[r["d"], r["o"], r["c"], r["h"], r["l"], r["v"]] for r in rows]
@@ -624,6 +652,11 @@ def build():
         if fmeta:
             dca_meta[key] = fmeta
         time.sleep(0.3)
+
+    # 尾部占位行净化（只作用于有 OHLCV 的指数序列，不动定投净值）
+    for name in ("标普500", "纳指100", "道琼斯", "上证指数", "创业板指", "恒生科技"):
+        if out.get(name):
+            out[name] = _drop_placeholder_tail(out[name])
 
     return out, meta, dca_meta
 
