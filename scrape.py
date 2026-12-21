@@ -8,8 +8,8 @@
   1. 净值/名称/申购费 天天基金 pingzhongdata（Data_netWorthTrend 末条为最新净值）
   2. 申购状态/限购金额/跟踪误差  天天基金基金详情页 HTML
   3. 管理费/托管费/销售服务费   天天基金基金概况页（f10 jbgk）
-  4. QQQ 基金持仓前 25 大      stockanalysis（转载 Invesco 每日持仓，T-1 口径；
-                                只在北京时间 06:00 班抓一次）
+  4. QQQ 基金持仓              Invesco 官方 dng-api（T-1 口径，失败回落 stockanalysis
+                                转载）；北京时间 05:00 起每日首个班次抓一次
 
 输出：data.json / data.js（供 index.html 渲染，另附 QQQ 基金持仓块 qqq_holdings）、
      kline_data.js（指数日K，含纳指100 历史拼接）
@@ -570,18 +570,24 @@ def write_kline_data():
         print(f"  [警告] 指数日K更新失败（保留旧的 kline_data.js）: {e}")
 
 
-# ---------------------------------------------------------------- QQQ 基金持仓（stockanalysis，2026-12-09）
-# 教育卡「买入之前，先看清篮子」的数据底座：QQQ（Invesco 纳指100 ETF，用户
-# 拍板口径=基金实仓而非指数官方权重）的前 25 大持仓，stockanalysis.com 转载
-# Invesco 每日持仓、T-1 日口径（页面自带持仓日期，通常落在前一交易日）。
-# 频率闸（2026-12-09 定）：只在北京时间 06:00 这一班抓、一天一次——update.yml
-# 的 UTC 22:00 兜底班每天无休，正好落点；其余班次只沿用旧表、不再发请求。
-# Invesco 官方下载接口 2026-12-09 实测已改 React 壳拿不到数据，放弃官方直连。
-# 页面只直出前 25 行、后面是 JS 懒加载（翻页参数无效）——教育卡本就
-# 只展示前十大 + 其余合计，25 行足够。
-# 安检（同全站「半截数据不入库」的脾气）：行数 10~60、权重合计 40~100、
-# 首名权重 4~30、首行明显大于末行；哪条不过整表算失败，沿用上次烤库值。
-# 「rest」字段=100 减去这 25 行合计，涵盖其余持仓与现金缓冲，页面直接用。
+# ---------------------------------------------------------------- QQQ 基金持仓（Invesco 官方主源 + stockanalysis 回落，2026-12-16）
+# 教育卡「买入之前，先看清篮子」（2026-12-16 改版：独立「持仓」板块+树图）的
+# 数据底座：QQQ（Invesco 纳指100 ETF，用户拍板口径=基金实仓而非指数官方权重）。
+# 主源=Invesco 官方数据 API（2026-12-16 实测）：dng-api.invesco.com 的 JSON，
+# 免鉴权、T-1 口径（响应自带 effectiveDate）、结构化字段、正好返回前 10 大
+# （totalNumberOfHoldings 只报 107 总数，持仓明细拿不到全量，loadType=full 无效）。
+#   历史记录：旧下载接口 holdings-json.hml 一族 2026-12-09 实测已死（一律返回
+#   SPA 壳 HTML），当时被迫转 stockanalysis 转载；2026-12-01 发现官方 dng-api
+#   重新可用遂升级为主源——dng-api 若再改版，自动回落 stockanalysis.com 转载
+#   （前 25 大、T-1，页面只取前 10，返回行数够用）。
+# 频率闸（2026-12-21 改）：只避开北京 00:00-04:59（美股收盘前，抓到的是盘中旧表），
+# 05:00 起每日首个班次抓一次——Worker 美股班 05:10 发令、GitHub 22:00 UTC 兜底班
+# 常延迟到 08:00-10:00 才跑，改后都落在窗内；用 fetched_at 记录成功抓取的北京日期
+# 去重（失败不写，下一班可重试），其余班次只沿用旧表、不再发请求。旧闸写死 06:00
+# 这一小时，Worker 05:10 与延迟班两头都落不进去，持仓表自 2026-12-09 起再没刷新。
+# 安检（同全站「半截数据不入库」的脾气，两个源共用同一套）：行数 10~60、权重
+# 合计 40~100、首名权重 4~30、首行明显大于末行；哪条不过整表算失败，沿用上次
+# 烤库值。「rest」字段=100 减去该源行合计，涵盖其余持仓与现金缓冲，页面直接用。
 def fetch_qqq_holdings():
     """抓 QQQ 持仓前 25 大。行结构（2026-12-09 实测）：格0=名次 格1=代码
     格2=公司名 格3=权重%（后两格是持股数/最新价，烤库不收）。失败抛异常。"""
@@ -601,9 +607,7 @@ def fetch_qqq_holdings():
             continue
         rows.append({"tk": c[1], "nm": c[2], "w": w})
     total = sum(r["w"] for r in rows)
-    if not (rows and 10 <= len(rows) <= 60 and 40 <= total <= 100
-            and 4 <= rows[0]["w"] <= 30 and rows[0]["w"] > rows[-1]["w"] * 2):
-        raise RuntimeError(f"安检不过：{len(rows)} 行，权重合计 {total:.1f}%")
+    _qqq_holdings_gate(rows, total, "stockanalysis")
     # 页面自带的持仓截止日（形如 "Dec 8, 2026"）；取不到按烤库日算
     months = {"Jan": "01", "Feb": "02", "Mar": "03", "Apr": "04", "May": "05",
               "Jun": "06", "Jul": "07", "Aug": "08", "Sep": "09", "Oct": "10",
@@ -622,8 +626,45 @@ def fetch_qqq_holdings():
     }
 
 
+INVESCO_HLDG_API = ("https://dng-api.invesco.com/cache/v1/accounts/en_US/"
+                  "shareclasses/QQQ/holdings/fund?idType=ticker"
+                  "&interval=monthly&productType=ETF&loadType=initial")
+
+
+def fetch_qqq_holdings_official():
+    """Invesco 官方数据 API（2026-12-16 实测可用）：干净 JSON、免鉴权，返回
+    前 10 大 + effectiveDate。失败抛异常，由 pick_qqq_holdings 回落转载源。"""
+    txt = fetch(INVESCO_HLDG_API, referer="https://www.invesco.com/qqq-etf/en/about.html")
+    d = json.loads(txt)
+    rows = []
+    for h in d.get("holdings") or []:
+        w = h.get("percentageOfTotalNetAssets")
+        if h.get("ticker") and isinstance(w, (int, float)) and 0 < w <= 100:
+            rows.append({"tk": h["ticker"], "nm": h.get("issuerName") or h["ticker"], "w": float(w)})
+    rows.sort(key=lambda r: r["w"], reverse=True)
+    total = sum(r["w"] for r in rows)
+    _qqq_holdings_gate(rows, total, "官方接口")
+    asof = d.get("effectiveBusinessDate") or d.get("effectiveDate") or ""
+    if not re.match(r"^\d{4}-\d{2}-\d{2}", str(asof)):
+        raise RuntimeError(f"官方接口日期异常: {asof!r}")
+    return {
+        "updated": str(asof)[:10],
+        "source": "invesco",
+        "sum": round(total, 2),
+        "rest": round(100 - total, 2),
+        "rows": rows,
+    }
+
+
+def _qqq_holdings_gate(rows, total, whence):
+    """两源共用的安检：哪条不过整表算失败（半截数据不入库）。"""
+    if not (rows and 10 <= len(rows) <= 60 and 40 <= total <= 100
+            and 4 <= rows[0]["w"] <= 30 and rows[0]["w"] > rows[-1]["w"] * 2):
+        raise RuntimeError(f"{whence}安检不过：{len(rows)} 行，权重合计 {total:.1f}%")
+
+
 def pick_qqq_holdings():
-    """按频率闸取当班持仓表：北京 06:00 班且今天未抓过才发新请求，其余一律
+    """按频率闸取当班持仓表：北京 05:00 起且今天未抓过才发新请求，其余一律
     沿用旧表；任何失败都降级为沿用上一张，绝不阻断主流程。"""
     bj = datetime.datetime.utcnow() + datetime.timedelta(hours=8)
     today = bj.strftime("%Y-%m-%d")
@@ -633,16 +674,23 @@ def pick_qqq_holdings():
             old = json.load(open(OUT_FILE, encoding="utf-8")).get("qqq_holdings") or {}
         except Exception:  # noqa
             old = {}
-    if bj.hour != 6:
-        print(f"  QQQ 持仓: 本班不抓（仅北京时间 06:00 班抓），沿用 {old.get('updated') or '旧'}表")
+    if bj.hour < 5:
+        print(f"  QQQ 持仓: 本班不抓（仅北京时间 05:00 起抓），沿用 {old.get('updated') or '旧'}表")
         return old or None
-    if old.get("updated") == today:
+    if str(old.get("fetched_at") or "").startswith(today):
         print("  QQQ 持仓: 今日已抓过，沿用")
         return old
     try:
-        fresh = fetch_qqq_holdings()
-        print(f"  QQQ 持仓: {len(fresh['rows'])} 行，合计 {fresh['sum']:.1f}%"
-              f"（持仓截至 {fresh['updated']}，Invesco 经 stockanalysis）")
+        try:
+            fresh = fetch_qqq_holdings_official()
+            print(f"  QQQ 持仓: {len(fresh['rows'])} 行，合计 {fresh['sum']:.1f}%"
+                  f"（持仓截至 {fresh['updated']}，Invesco 官方口径）")
+        except Exception as e:  # noqa
+            print(f"  [提示] 官方接口失败，回落 stockanalysis 转载: {e}")
+            fresh = fetch_qqq_holdings()
+            print(f"  QQQ 持仓: {len(fresh['rows'])} 行，合计 {fresh['sum']:.1f}%"
+                  f"（持仓截至 {fresh['updated']}，Invesco 经 stockanalysis）")
+        fresh["fetched_at"] = bj.strftime("%Y-%m-%d %H:%M:%S")
         return fresh
     except Exception as e:  # noqa
         print(f"  [警告] QQQ 持仓抓取失败（沿用 {old.get('updated') or '旧表'}）: {e}")
