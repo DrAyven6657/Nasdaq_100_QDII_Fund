@@ -1,5 +1,5 @@
 window.FUND_DATA = {
-  "updated": "2026-12-22 01:37:01",
+  "updated": "2026-12-22 01:54:54",
   "note": "QDII 净值为滞后净值（T+1/T+2）。代销额度=天天基金渠道（单日限购金额）。",
   "funds": [
     {
@@ -424,15 +424,15 @@ window.FUND_DATA = {
   "index_quotes": {
     "纳指100": {
       "name": "纳斯达克100",
-      "price": 27791.46,
-      "change": -35.3,
-      "pct": -0.13
+      "price": 27812.07,
+      "change": -14.69,
+      "pct": -0.05
     },
     "标普500": {
       "name": "标普500",
-      "price": 7331.8,
-      "change": 30.47,
-      "pct": 0.42
+      "price": 7339.37,
+      "change": 38.04,
+      "pct": 0.52
     },
     "上证指数": {
       "name": "上证指数",
@@ -460,27 +460,27 @@ window.FUND_DATA = {
     },
     "QQQ": {
       "name": "纳百ETF",
-      "price": 675.755,
-      "pct": -0.14,
-      "change": -0.9638
+      "price": 676.07,
+      "pct": -0.1,
+      "change": -0.6488
     },
     "VOO": {
       "name": "Vanguard标普500指数ETF",
-      "price": 671.245,
-      "pct": 0.39,
-      "change": 2.5889
+      "price": 671.811,
+      "pct": 0.47,
+      "change": 3.1549
     },
     "DIA": {
       "name": "道指ETF",
-      "price": 496.7499,
-      "pct": 0.28,
-      "change": 1.4099
+      "price": 496.98,
+      "pct": 0.33,
+      "change": 1.64
     },
     "道琼斯": {
       "name": "道琼斯",
-      "price": 49735.5898,
-      "pct": 0.32,
-      "change": 160.96
+      "price": 49772.3789,
+      "pct": 0.4,
+      "change": 197.75
     }
   },
   "index_minutes": {
@@ -3061,6 +3061,6 @@ window.FUND_DATA = {
     23.77,
     20.38,
     17.39,
-    17.64
+    17.83
   ]
 };
