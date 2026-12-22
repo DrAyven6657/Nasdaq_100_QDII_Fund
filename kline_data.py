@@ -374,6 +374,14 @@ def _drop_placeholder_tail(rows):
     return out
 
 
+def valid_prices(r):
+    try:
+        return (0 < r['l'] <= r['o'] <= r['h'] < float('inf')
+                and r['l'] <= r['c'] <= r['h'])
+    except (KeyError, TypeError):
+        return False
+
+
 def _pack(rows):
     """dict 行压缩为紧凑数组 [日期,开,收,高,低,量] 再序列化（省去每行重复的键名）。"""
     return [[r["d"], r["o"], r["c"], r["h"], r["l"], r["v"]] for r in rows]
@@ -566,8 +574,12 @@ def build():
     locked = frozen_ndx()
     if locked is not None:
         base, meta = locked
-        new = cnbc_daily_tail(base[-1]["d"])
-        out["纳指100"] = base + new
+        seam = base[-1]["d"]
+        new = cnbc_daily_tail(seam)
+        # 冻结段不动；窗口可能截断或整次为空，不能据此删除已发布的交易日。
+        tail = {r['d']: r for r in (old or {}).get('纳指100', []) if r['d'] > seam}
+        tail.update((r['d'], r) for r in _drop_placeholder_tail(new) if valid_prices(r))
+        out["纳指100"] = base + [tail[d] for d in sorted(tail)]
         if new:
             print(f"  CNBC 增量：+{len(new)} 根（{new[0]['d']} ~ {new[-1]['d']}），基底 {len(base)} 根原样沿用")
     else:
@@ -656,7 +668,28 @@ def build():
     # 尾部占位行净化（只作用于有 OHLCV 的指数序列，不动定投净值）
     for name in ("标普500", "纳指100", "道琼斯", "上证指数", "创业板指", "恒生科技"):
         if out.get(name):
-            out[name] = _drop_placeholder_tail(out[name])
+            rows = _drop_placeholder_tail(out[name])
+            invalid = [i for i, r in enumerate(rows) if not valid_prices(r)]
+            if invalid:
+                previous = {r['d']: r for r in (old or {}).get(name, []) if valid_prices(r)}
+                backup = {}
+                if name == '上证指数' and os.path.exists(PAGES_BACKUP):
+                    try:
+                        with open(PAGES_BACKUP, encoding='utf-8') as f:
+                            backup = {r['d']: r for r in _kline_from_js(f.read()).get(name, []) if valid_prices(r)}
+                    except (OSError, ValueError, TypeError, KeyError, IndexError) as e:
+                        print(f'  [警告] 上证历史备份不可用: {e}')
+                for i in invalid:
+                    r = rows[i]
+                    # 旧库成交量单位可能是手；仅在同日开、收一致时采纳经验证的高低价。
+                    for source in (previous, backup):
+                        alt = source.get(r['d'])
+                        if alt and (r['o'], r['c']) == (alt['o'], alt['c']):
+                            rows[i] = dict(r, h=alt['h'], l=alt['l'])
+                            break
+                unresolved = [rows[i]['d'] for i in invalid if not valid_prices(rows[i])]
+                print(f"  [校验] {name} {len(invalid)} 条价格异常，未能由同日旧值恢复：{unresolved}")
+            out[name] = rows
 
     return out, meta, dca_meta
 
