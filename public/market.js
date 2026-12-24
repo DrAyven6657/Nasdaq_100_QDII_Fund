@@ -271,16 +271,24 @@
         shown = { ...line, times: [...line.times.slice(0, n), time], pts: [...line.pts.slice(0, n), q.price] };
       }
     }
-    draw(m, shown, ref);
     const tail = shown.times.at(-1);
     const stale = slot(m, s.expected) - slot(m, tail) > 3;
     const hhmm = String(Math.floor(tail / 60)).padStart(2, '0') + ':' + String(tail % 60).padStart(2, '0');
     box.title = `${m.us ? '常规时段 · ' : ''}${line.source} ${line.day} ${hhmm}（当地时间）` +
       (line.cached ? ' · 缓存' : stale ? ' · 分时延迟' : '') + (ref == null ? ' · 暂无可靠昨收' : '');
-    const note = box.querySelector('.line-note') || box.appendChild(document.createElement('span'));
-    note.className = 'line-note';
-    note.textContent = [m.us && !s.open ? '常规盘' : '', line.cached ? '缓存' : stale ? '分时延迟' : ''].filter(Boolean).join(' · ');
-    note.hidden = !note.textContent;
+    const text = line.cached ? '分时缓存' : stale ? '分时延迟' : '';
+    let note = box.querySelector('.line-note');
+    if (!text) {
+      note?.remove();
+    } else {
+      if (!note) {
+        note = document.createElement('span');
+        note.className = 'line-note';
+        box.prepend(note);
+      }
+      note.textContent = text;
+    }
+    draw(m, shown, ref);
   }
 
   function seed() {

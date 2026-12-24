@@ -185,8 +185,8 @@
   .quote-main { min-width: 0; flex: 1; }   /* 文字区恒定撑满图左空间：徽标/钟的停靠线全站同一条 */
   .spark { width: 100%; height: 72px; flex: none; }
   .quote-chart { flex: none; width: 288px; display: flex; flex-direction: column; position: relative; }
-  .line-note { position: absolute; top: 0; right: 0; font-size: 9px; color: var(--muted);
-    padding: 0 3px; background: var(--card); border-radius: 3px; pointer-events: none; }
+  .line-note { align-self: flex-end; font-size: 10px; line-height: 12px; color: var(--muted); }
+  .quotes-band .line-note:not([hidden]) ~ .spark { height: 43px; }
   .spark-hint { display: none; position: absolute; left: 0; right: 0; top: 0; height: 72px;
     align-items: center; justify-content: center; font-size: 11px; color: var(--muted);
     pointer-events: none; white-space: nowrap; }
@@ -457,9 +457,13 @@
   .vix-chart { display: block; width: 100%; max-width: 100%; height: 100px; }
   /* 档位虚线的数值标：盖在 SVG 之上的 HTML 小标（SVG 被 preserveAspectRatio 拉伸，
      里面放 text 会横变形），左缘起、底色抠除虚线便于读数 */
-  .vix-chart-wrap { position: relative; }
+  .vix-chart-wrap { position: relative; margin: 0 52px 0 22px; }
+  .vix-end { position: absolute; left: 100%; transform: translateY(-50%); padding-left: 8px;
+    color: var(--lv); font-size: 12px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .vix-end::before { content: ""; position: absolute; left: -3px; top: calc(50% - 3px);
+    width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 0 1px var(--card); }
   .vix-grid-labels { position: absolute; inset: 0; pointer-events: none; }
-  .vix-grid-labels i { position: absolute; left: -6px; transform: translate(-100%, -60%);
+  .vix-grid-labels i { position: absolute; left: -4px; transform: translate(-100%, -50%);
     font-size: 10px; line-height: 1; font-style: normal; font-weight: 600;
     color: var(--muted); background: var(--card); padding: 0 2px;
     border-radius: 2px; font-variant-numeric: tabular-nums; }
@@ -649,7 +653,7 @@
     <div class="zone-head zone-us"><i></i>美国</div>
     <!-- 说明行收短（2026-12-09，冬令/夏令具体时刻挪进悬停提示——开闭市状态
          一览由页头全球时段条承担，这里只解释「线为什么只在盘中走」） -->
-    <div class="zone-note" title="美东常规时段＝北京时间冬令 22:30–05:00、夏令 21:30–04:00；免 key 分时柱只有常规时段有线。">分时线仅覆盖美东常规时段。盘前、盘后和夜盘只更新报价，涨跌基准可能与分时线不同。</div>
+    <div class="zone-note" title="美东 09:30–16:00，北京时间冬令 22:30–次日 05:00、夏令 21:30–次日 04:00。">分时图只显示美东 09:30–16:00 的走势。盘前、盘后和夜盘仅更新报价，涨跌基准可能与分时图不同。</div>
     <!-- 美股三张合并卡（2026-12-17 应用户要求第三次改排法）：桌面（>720px）
          为「指数数字行 + ETF 段」合并卡——ETF 卡顶部嫁接一行指数数字行
          （点+名称+开收徽标靠左，价格/涨跌靠右），虚线分隔；≤720px 手机端
@@ -721,6 +725,7 @@
         <div class="vix-chart-wrap">
           <svg class="vix-chart" id="vix-chart" viewBox="0 0 200 44" preserveAspectRatio="none" aria-hidden="true"></svg>
           <div class="vix-grid-labels" id="vix-grid-labels"></div>
+          <span class="vix-end" id="vix-end" aria-hidden="true"></span>
         </div>
         <div class="vix-hist-cap"><span id="vix-52l"></span><span>近 1 年</span><span id="vix-52h"></span></div>
         <div class="vix-scale" id="vix-scale">
@@ -1079,9 +1084,7 @@
 
 <script src="kline_echarts.js"></script>
 <script src="data.js"></script>
-<!-- v2：kline_data.js（约 2.9MB）改为懒加载——首次进入「K线与定投」板块时
-     由文件末尾的路由脚本动态注入，行情/基金两板块首屏不再背这份体积；
-     K线初始化（含原 kline 页的 VIX 图）相应延迟到数据就绪后统一执行 -->
+<!-- 日线由路由脚本按需加载，旧版 VIX 缓存需要用日线核对日期。 -->
 <script>
 /* echarts 组件库本地缓存：页面加载过一次后存入 localStorage，之后访客秒开。
    升级 echarts.min.js 时请同步把 KEY 里的版本号改一下，旧缓存自动失效。 */
@@ -1485,7 +1488,7 @@ window.__klineBoot = function () {
   })();
 })();
 </script>
-<script src="market.js"></script>
+<script src="market.js?v=20261224-1"></script>
 
 <script>
 /* 亮暗开关：记忆写回 localStorage；日K图表模块监听 themechange 自行重画 */
@@ -1514,7 +1517,7 @@ window.__klineBoot = function () {
    实时三腿（2026-12-11）：Worker /apquote?symbols=.VIX（v3.12 放行，边缘代理
    优先——部分网络的浏览器直连 CNBC 时断时续，www 站实撞 Failed to fetch 而
    python 直连同刻 200）→ CNBC restQuote 浏览器直连兜底 → 烤库日线收盘价垫底
-  （paintBaked，徽标标明「缓存」）。60 秒一轮——VIX 不是秒级行情，够用。
+  （徽标标明「缓存」）。60 秒一轮——VIX 不是秒级行情，够用。
    历史：kline_data.js 烤库的 VIX 日线（Yahoo ^VIX 1990 起），取近 252 个交易日
    收盘现算「1 年分位 + 52 周高低」；烤库未重跑前历史块整块隐藏、只出实时值。
    设计铁律：主视觉状态色跟「档位」走、绝不跟涨跌走（VIX 涨≠好事，跟全站红绿走
@@ -1551,28 +1554,52 @@ window.__klineBoot = function () {
     const t = (+p.hour) * 60 + (+p.minute);
     return t >= 570 && t < 960;
   };
-  /* 近一年收盘序列（2026-12-16 数据链路修复）：优先 data.js 烤库提炼的 vix_hist
-     小数据块（~3KB，随 data.js 急切下发，监控页首屏即有历史），缺失时回读
-     KLINE_DATA（懒加载后 60 秒内的下一轮 pull 与 klinedata-ready 事件自然补上）。
-     烤库行兼容紧凑数组 [d,o,c,h,l,v] 与对象 {c,...} 两种形态 */
-  let lastVix = 0;
-  function loadCloses() {
-    const bh = (window.FUND_DATA || {}).vix_hist;
-    if (Array.isArray(bh) && bh.length)
-      return bh.filter(v => typeof v === 'number' && isFinite(v)).slice(-252);
-    const rows = (window.KLINE_DATA || {})['VIX'] || [];
-    return ((rows.length && Array.isArray(rows[0]))
-      ? rows.map(r => r[2]) : rows.map(r => r && r.c)
-    ).filter(v => typeof v === 'number' && isFinite(v)).slice(-252);
+  const nyDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York' });
+  let snapshot = null;
+  let offline = false;
+
+  function historyData() {
+    const data = window.FUND_DATA || {};
+    const small = Array.isArray(data.vix_hist) ? data.vix_hist.filter(v => Number.isFinite(v) && v > 0).slice(-252) : [];
+    const day = data.vix_hist_day || '';
+    const rows = window.KLINE_DATA?.VIX || [];
+    const daily = rows.slice(-252).map(r => Array.isArray(r) ? [r[0], r[2]] : [r?.d, r?.c])
+      .filter(([d, c]) => d && Number.isFinite(c) && c > 0);
+    if (daily.length && (!small.length || daily.at(-1)[0] >= day)) {
+      return { day: daily.at(-1)[0], closes: daily.map(r => r[1]) };
+    }
+    return { day, closes: small };
   }
-  function paintHist(cur) {
-    const closes = loadCloses();
+
+  function render() {
+    const { day, closes } = historyData();
+    let q = snapshot;
+    if (!q || day > q.day) {
+      const last = closes.at(-1), prev = closes.at(-2);
+      if (!last) return;
+      const chg = prev ? last - prev : 0;
+      q = { last, chg, pct: prev ? chg / prev * 100 : 0, baked: true, day };
+    } else if (day && closes.length) {
+      // 每次从原始序列合并，避免轮询时重复追加同一天。
+      if (day === q.day) closes[closes.length - 1] = q.last;
+      else {
+        closes.push(q.last);
+        if (closes.length > 252) closes.shift();
+      }
+    } else {
+      // 无日期的旧缓存不能判断该覆盖还是追加，等带日期的日线就绪再画。
+      closes.length = 0;
+    }
+    paint(q);
+    paintHist(closes, q.last);
+  }
+
+  function paintHist(closes, cur) {
     if (closes.length < 30) { hist.style.display = 'none'; if (gridLb) gridLb.innerHTML = ''; if (note) note.style.display = 'none'; return; }
     hist.style.display = '';
     if (note) note.style.display = '';
     const W = 200, H = 44, n = closes.length;
     let lo = Math.min.apply(null, closes), hi = Math.max.apply(null, closes);
-    lo = Math.min(lo, cur); hi = Math.max(hi, cur);
     const pad = (hi - lo) * 0.10 || hi * 0.04 || 1;
     lo -= pad; hi += pad;
     const Y = v => H - 3 - (v - lo) / (hi - lo) * (H - 6);
@@ -1590,11 +1617,16 @@ window.__klineBoot = function () {
         }
       }
     });
-    const line = closes.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(1)).join('');
+    const endY = Y(cur).toFixed(2);
+    svg += `<line class="vix-guide" x1="0" x2="${W}" y1="${endY}" y2="${endY}" stroke="var(--lv)" stroke-dasharray="4 3" opacity=".65" vector-effect="non-scaling-stroke"/>`;
+    const line = closes.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(v).toFixed(2)).join('');
     svg += '<path d="' + line + ' L' + W + ' ' + (H - 3) + ' L0 ' + (H - 3) + ' Z" fill="var(--lv)" opacity=".08"/>';
     svg += '<path d="' + line + '" fill="none" stroke="var(--lv)" stroke-width="1.6" stroke-linejoin="round" ' +
       'stroke-linecap="round" vector-effect="non-scaling-stroke"/>';
     chart.innerHTML = svg;
+    const end = $('vix-end');
+    end.style.top = (endY / H * 100) + '%';
+    end.textContent = cur.toFixed(2);
     if (gridLb) gridLb.innerHTML = lb;
     capL.textContent = '52周低 ' + Math.min.apply(null, closes).toFixed(2);
     capH.textContent = '52周高 ' + Math.max.apply(null, closes).toFixed(2);
@@ -1606,7 +1638,6 @@ window.__klineBoot = function () {
   function paint(q) {
     const v = q.last, chg = q.chg;
     if (!(isFinite(v) && v > 0)) return;
-    lastVix = v;
     const band = bandOf(v);
     strip.className = ('vix-strip ' + band[2]).trim();
     strip.classList.add('show');
@@ -1617,12 +1648,13 @@ window.__klineBoot = function () {
     chgEl.className = 'vix-chg' + (chg > 0 ? ' up' : chg < 0 ? ' down' : '');
     if (needle) needle.style.left = (Math.max(0, Math.min(80, v)) / 80 * 100).toFixed(2) + '%';
     if (badge) {
-      const open = nyOpen() && !q.baked;
+      const cached = q.baked || offline;
+      const open = nyOpen() && !cached;
+      badge.title = q.day ? '美东交易日 ' + q.day : '';
       badge.style.display = '';
-      badge.textContent = q.baked ? '缓存' : open ? (q.delayed ? '延迟' : '实时') : '收盘';
+      badge.textContent = cached ? '缓存' : open ? (q.delayed ? '延迟' : '实时') : '收盘';
       badge.className = 'rt-badge ' + ((open && !q.delayed) ? 'open' : 'closed');
     }
-    paintHist(v);
   }
   async function pull() {
     for (const url of [SNAP_PROXY, SNAP_URL]) {
@@ -1634,32 +1666,25 @@ window.__klineBoot = function () {
         const q = data.FormattedQuoteResult.FormattedQuote.find(x => x.symbol === '.VIX');
         const last = parseFloat(q.last), chg = parseFloat(q.change), pct = parseFloat(q.change_pct);
         if (!isFinite(last) || last <= 0 || !isFinite(chg) || !isFinite(pct)) continue;
-        const age = Date.now() - Date.parse(q.last_time);
-        paint({ last, chg, pct, delayed: !(age >= -60000 && age <= 180000) });
+        const time = Date.parse(q.last_time);
+        if (!Number.isFinite(time) || time < (snapshot?.time || 0)) continue;
+        const day = nyDate.format(time);
+        const age = Date.now() - time;
+        snapshot = { last, chg, pct, day, time, delayed: !(age >= -60000 && age <= 180000) };
+        offline = false;
+        render();
         return;
       } catch { /* 未返回 VIX 时再试直连 */ }
       finally { clearTimeout(timeout); }
     }
-    paintBaked();
+    offline = true;
+    render();
   }
-  function paintBaked() {
-    if (lastVix > 0) {
-      badge.textContent = '缓存';
-      badge.className = 'rt-badge closed';
-      return;
-    }
-    const closes = loadCloses();
-    const last = closes.at(-1), prev = closes.at(-2);
-    if (!(last > 0)) return;
-    const chg = prev > 0 ? last - prev : 0;
-    paint({ last, chg, pct: prev > 0 ? chg / prev * 100 : 0, baked: true });
-  }
-  window.addEventListener('market-cache-ready', () => { if (!lastVix) paintBaked(); });
-  paintBaked();
+  window.addEventListener('market-cache-ready', render);
+  window.addEventListener('klinedata-ready', render);
+  render();
   pull();
   setInterval(pull, SNAP_MS);
-  /* K线烤库懒加载就绪（板块三触发）：若当时 vix_hist 缺失走了兜底，立刻重画 */
-  window.addEventListener('klinedata-ready', function () { if (lastVix > 0) paintHist(lastVix); });
 })();
 </script>
 
@@ -2107,36 +2132,45 @@ window.__dcaBoot = prepSeries;
   var SECS = ['monitor', 'fund', 'kline', 'holdings'];
   function isMobile() { return window.matchMedia && matchMedia('(max-width: 760px)').matches; }
 
-  /* ---- kline_data.js 懒加载（约 2.9MB）：首次进入「K线与定投」板块才拉取 ----
-     注入成功后依次：K线 7 图初始化（__klineBoot）→ 定投年份下拉填充（__dcaBoot）
-     → 派发 klinedata-ready（VIX 温度计历史走势据此重绘）→ resizeAll 补建脏图表 */
-  var klineState = '';   // '' | 'loading' | 'ready'
+  // 旧版 vix_hist 缺少交易日，共用一次日线请求；图表仍在切入 K 线页时初始化。
+  let dailyRequest;
+  function loadDaily() {
+    if (!dailyRequest) {
+      dailyRequest = new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'kline_data.js';
+        script.onload = () => {
+          window.dispatchEvent(new Event('klinedata-ready'));
+          resolve();
+        };
+        script.onerror = () => { dailyRequest = null; reject(); };
+        document.head.appendChild(script);
+      });
+    }
+    return dailyRequest;
+  }
+  if (!window.FUND_DATA?.vix_hist_day) loadDaily().catch(() => {});
+
+  let klineState = '';
   function ensureKlineData() {
     if (klineState) return;
     klineState = 'loading';
-    var holder = document.getElementById('sub-kline');
-    var tip = document.createElement('div');
+    const holder = document.getElementById('sub-kline');
+    const tip = document.getElementById('kline-loading-tip') || document.createElement('div');
     tip.className = 'block-loading';
     tip.id = 'kline-loading-tip';
-    tip.textContent = '正在加载 K线数据（约 2.9 MB，首次进入本板块才加载）……';
-    holder.insertBefore(tip, holder.firstChild);
-    var s = document.createElement('script');
-    s.src = 'kline_data.js';
-    s.onload = function () {
+    tip.textContent = '正在加载 K线数据……';
+    holder.prepend(tip);
+    loadDaily().then(() => {
       klineState = 'ready';
       tip.remove();
-      setTimeout(function () {   // 让浏览器先把本次解析跑完，再统一初始化
-        if (window.__klineBoot) window.__klineBoot();
-        if (window.__dcaBoot) window.__dcaBoot();
-        window.dispatchEvent(new Event('klinedata-ready'));
-        if (window.KLINE_ECHARTS) window.KLINE_ECHARTS.resizeAll();
-      }, 0);
-    };
-    s.onerror = function () {
+      if (window.__klineBoot) window.__klineBoot();
+      if (window.__dcaBoot) window.__dcaBoot();
+      if (window.KLINE_ECHARTS) window.KLINE_ECHARTS.resizeAll();
+    }, () => {
       klineState = '';
       tip.textContent = 'K线数据加载失败：请先在本目录运行 kline_data.py 生成 kline_data.js，再刷新页面';
-    };
-    document.head.appendChild(s);
+    });
   }
 
   function setSec(sec, writeHash) {
