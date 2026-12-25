@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-25 23:30:47",
+  "updated": "2026-12-26 05:13:04",
   "note": "QDII 净值为滞后净值（T+1/T+2）。代销额度=天天基金渠道（单日限购金额）。",
   "funds": [
     {
@@ -90,7 +90,7 @@
       "ret_1y": 3.39,
       "otc_status": "限大额",
       "otc_limit": "单日10元",
-      "tracking_error": 1.51,
+      "tracking_error": 1.52,
       "fee_mgmt": 0.5,
       "fee_custodian": 0.15,
       "fee_sales": 0.0,
@@ -280,7 +280,7 @@
       "ret_1y": 4.96,
       "otc_status": "暂停申购",
       "otc_limit": null,
-      "tracking_error": 2.55,
+      "tracking_error": 2.57,
       "fee_mgmt": 0.6,
       "fee_custodian": 0.2,
       "fee_sales": 0.0,
@@ -375,7 +375,7 @@
       "ret_1y": 3.19,
       "otc_status": "暂停申购",
       "otc_limit": null,
-      "tracking_error": 2.25,
+      "tracking_error": 2.27,
       "fee_mgmt": 0.6,
       "fee_custodian": 0.15,
       "fee_sales": 0.0,
@@ -394,7 +394,7 @@
       "ret_1y": 7.35,
       "otc_status": "限大额",
       "otc_limit": "单日50元",
-      "tracking_error": 1.5,
+      "tracking_error": 1.51,
       "fee_mgmt": 1.0,
       "fee_custodian": 0.2,
       "fee_sales": 0.0,
@@ -425,36 +425,42 @@
     "纳指100": {
       "name": "纳斯达克100",
       "price": 28003.51,
+      "asof": "2026-12-24T14:15",
       "change": 138.47,
       "pct": 0.5
     },
     "标普500": {
       "name": "标普500",
       "price": 7430.93,
+      "asof": "2026-12-24T13:41",
       "change": 52.49,
       "pct": 0.71
     },
     "上证指数": {
       "name": "上证指数",
       "price": 3557.74,
+      "asof": "2026-12-25T16:14",
       "change": -25.98,
       "pct": -0.72
     },
     "创业板指": {
       "name": "创业板指",
       "price": 2189.33,
+      "asof": "2026-12-25T16:14",
       "change": -48.71,
       "pct": -2.18
     },
     "恒生科技": {
       "name": "恒生科技指数",
       "price": 3621.78,
+      "asof": "",
       "change": 29.2,
       "pct": 0.81
     },
     "南方红利低波50": {
       "name": "红利低波50ETF南方",
       "price": 1.533,
+      "asof": "2026-12-25T16:14",
       "change": 0.012,
       "pct": 0.79
     },
@@ -3814,63 +3820,63 @@
     }
   },
   "qqq_holdings": {
-    "updated": "2026-12-23",
+    "updated": "2026-12-24",
     "source": "invesco",
-    "sum": 44.26,
-    "rest": 55.74,
+    "sum": 44.16,
+    "rest": 55.84,
     "rows": [
       {
         "tk": "AAPL",
         "nm": "Apple Inc",
-        "w": 7.498275
+        "w": 7.531828
       },
       {
         "tk": "MSFT",
         "nm": "Microsoft Corp",
-        "w": 5.149691
+        "w": 5.195734
       },
       {
         "tk": "NVDA",
         "nm": "NVIDIA Corp",
-        "w": 5.113395
+        "w": 5.12499
       },
       {
         "tk": "AMZN",
         "nm": "Amazon.com Inc",
-        "w": 4.451994
+        "w": 4.445728
       },
       {
         "tk": "AVGO",
         "nm": "Broadcom Inc",
-        "w": 4.303536
+        "w": 4.268716
       },
       {
         "tk": "META",
         "nm": "Meta Platforms Inc",
-        "w": 3.641171
+        "w": 3.656277
       },
       {
         "tk": "SPCX",
         "nm": "Space Exploration Technologies Corp",
-        "w": 3.547852
-      },
-      {
-        "tk": "MU",
-        "nm": "Micron Technology Inc",
-        "w": 3.527327
-      },
-      {
-        "tk": "AMD",
-        "nm": "Advanced Micro Devices Inc",
-        "w": 3.514914
+        "w": 3.535795
       },
       {
         "tk": "TSLA",
         "nm": "Tesla Inc",
-        "w": 3.506997
+        "w": 3.485244
+      },
+      {
+        "tk": "MU",
+        "nm": "Micron Technology Inc",
+        "w": 3.460557
+      },
+      {
+        "tk": "AMD",
+        "nm": "Advanced Micro Devices Inc",
+        "w": 3.450783
       }
     ],
-    "fetched_at": "2026-12-25 05:10:32"
+    "fetched_at": "2026-12-26 05:10:32"
   },
   "vix_hist": [
     14.33,
