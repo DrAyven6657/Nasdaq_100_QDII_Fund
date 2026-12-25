@@ -1,8 +1,10 @@
 # 指数罗盘
 
-指数罗盘是一款 QDII 基金看板，帮助用户查询场外基金的申购额度、比较场内 ETF 的折溢价，并用历史行情模拟定投。
+## 🌐 [在线访问指数罗盘](https://www.chitong-indextracking.xyz/)
 
-**[打开指数罗盘](https://www.chitong-indextracking.xyz/)** · [备用站点](https://nasdaq-100-qdii-fund.pages.dev/) · [数据更新记录](https://github.com/DrAyven6657/Nasdaq_100_QDII_Fund/actions/workflows/update.yml)
+无需下载安装，使用电脑或手机浏览器即可打开。主站无法访问时，可切换到[备用站点](https://nasdaq-100-qdii-fund.pages.dev/)。
+
+指数罗盘是一款 QDII 基金看板，帮助用户查询场外基金的申购额度、比较场内 ETF 的折溢价，并用历史行情模拟定投。
 
 ## 主要功能
 
@@ -26,7 +28,7 @@ python etf_data.py   # 更新场内 ETF 目录、净值和分时快照
 python news.py       # 更新财经要闻
 ```
 
-线上版由 GitHub Actions 定时更新数据，Cloudflare Pages 发布 `public/`，独立 Worker 负责部分行情代理和定时调度。详见[行情检查记录](行情检查.md)。
+线上版由 [GitHub Actions](https://github.com/DrAyven6657/Nasdaq_100_QDII_Fund/actions/workflows/update.yml) 定时更新数据，Cloudflare Pages 发布 `public/`，独立 Worker 负责部分行情代理和定时调度。详见[行情检查记录](行情检查.md)。
 
 ## 数据说明
 
