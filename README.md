@@ -1,8 +1,11 @@
 # 指数罗盘
 
-## 🌐 [在线访问指数罗盘](https://www.chitong-indextracking.xyz/)
+## 🌐 在线访问
 
-无需下载安装，使用电脑或手机浏览器即可打开。主站无法访问时，可切换到[备用站点](https://nasdaq-100-qdii-fund.pages.dev/)。
+- **主站** <https://www.chitong-indextracking.xyz/>
+- **备用站** <https://nasdaq-100-qdii-fund.pages.dev/>
+
+用电脑或手机浏览器打开即可，无需下载安装。
 
 指数罗盘是一款 QDII 基金看板，帮助用户查询场外基金的申购额度、比较场内 ETF 的折溢价，并用历史行情模拟定投。
 
