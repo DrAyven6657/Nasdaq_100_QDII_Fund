@@ -41,6 +41,7 @@ QQQ 前缀改用新浪 qqq 原始价（不复权）。
   + 重建前缀」拼接口径。
 """
 import urllib.request
+import urllib.error
 import urllib.parse
 import json
 import re
@@ -153,6 +154,21 @@ def _parse_kline(vendor, txt):
     return _rows(pairs)
 
 
+_blocked_hosts = set()
+
+
+def _get(req, timeout):
+    """本轮任务遇到拒绝或限流后不再向该主机发送请求。"""
+    if req.host in _blocked_hosts:
+        raise urllib.error.HTTPError(req.full_url, 429, "请求暂停", {}, None)
+    try:
+        return urllib.request.urlopen(req, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        if exc.code in (403, 429):
+            _blocked_hosts.add(req.host)
+        raise
+
+
 def fetch_kline(vendor, code):
     """按 (渠道, 代码) 抓全部日K：先过自有 Worker，失败退本机直连（各自尝试 3 次）。
 
@@ -186,10 +202,12 @@ def fetch_kline(vendor, code):
                 req = urllib.request.Request(
                     url, headers={"User-Agent": UA, "Referer": referer}
                 )
-                txt = urllib.request.urlopen(req, timeout=40).read().decode("utf-8", "replace")
+                txt = _get(req, timeout=40).read().decode("utf-8", "replace")
             except Exception as e:  # noqa
                 print(f"  [警告] {vendor}:{code} 经 {url.split('/')[2]} 第{attempt + 1}次失败: {e}")
-                time.sleep(1)
+                if req.host in _blocked_hosts:
+                    break
+                time.sleep(2 ** attempt)
                 continue
             rows = _parse_kline(vendor, txt)
             if rows:  # 空响应（如东财 grep 到的 520 错误页）同样退避重试
@@ -215,10 +233,10 @@ def fetch_fund_nav(code):
     src = None
     for attempt in range(3):
         try:
-            src = urllib.request.urlopen(req, timeout=30).read().decode("utf-8", "replace")
+            src = _get(req, timeout=30).read().decode("utf-8", "replace")
             break
         except Exception as e:  # noqa
-            if attempt == 2:
+            if attempt == 2 or req.host in _blocked_hosts:
                 print(f"  [警告] 基金 {code} 净值抓取失败: {e}")
                 return [], None
             time.sleep(1)
@@ -444,7 +462,7 @@ def rebuild_prefix(seam, ndx_open, old):
         pass
     try:
         req = urllib.request.Request(PAGES_URL, headers={"User-Agent": UA})
-        src = urllib.request.urlopen(req, timeout=60).read().decode("utf-8", "replace")
+        src = _get(req, timeout=60).read().decode("utf-8", "replace")
         online = [r for r in (_kline_from_js(src).get("纳指100") or []) if r["d"] < seam]
         if _dense(online):
             cands.append(("在线 Pages", src))
@@ -516,11 +534,13 @@ def _cnbc_daily():
     for attempt in range(3):
         try:
             req = urllib.request.Request(url, headers=headers)
-            txt = urllib.request.urlopen(req, timeout=40).read().decode("utf-8", "replace")
+            txt = _get(req, timeout=40).read().decode("utf-8", "replace")
             bars = (json.loads(txt).get("barData") or {}).get("priceBars") or []
         except Exception as e:  # noqa
             print(f"  [警告] CNBC {CNBC_SYMBOL} 第{attempt + 1}次请求失败: {e}")
-            time.sleep(1)
+            if req.host in _blocked_hosts:
+                break
+            time.sleep(2 ** attempt)
             continue
         rows, undated = {}, 0
         for b in bars:

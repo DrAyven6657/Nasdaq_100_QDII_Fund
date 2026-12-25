@@ -160,11 +160,19 @@
     return normalize(m, rows, null, 'CNBC', s);
   }
 
+  const blocked = new Map();
+  const visible = () => !document.hidden && document.body.dataset.sec === 'monitor' && navigator.onLine;
   async function request(url, text = false) {
+    const host = new URL(url).host;
+    if (!visible() || blocked.get(host) > Date.now()) throw Error('暂停请求');
     const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 8000);
     try {
       const response = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
-      if (!response.ok) throw Error(String(response.status));
+      if ([403,429].includes(response.status)) {
+        const wait = Number(response.headers.get('Retry-After'));
+        blocked.set(host, Date.now() + Math.max(900, wait || 0)*1000);
+      }
+      if (!response.ok) throw Object.assign(Error(String(response.status)),{status:response.status});
       return await (text ? response.text() : response.json());
     } finally { clearTimeout(timer); }
   }
@@ -175,7 +183,8 @@
       const start = end - (m.us ? 36 : 20) * 3600;
       return [proxy + 'apchart' + query, `https://ts-api.cnbc.com/harmony/app/charts/unix/${start}/${end}.json${query}`];
     }
-    return [proxy + 'tminute?code=' + m.code.replace(/^rt_/, ''), proxy + 'trends?secid=' + m.secid,
+    const code=m.code.replace(/^rt_/, '');
+    return ['https://web.ifzq.gtimg.cn/appstock/app/minute/query?code='+code, proxy + 'tminute?code=' + code, proxy + 'trends?secid=' + m.secid,
       'https://push2his.eastmoney.com/api/qt/stock/trends2/get?secid=' + m.secid + '&fields1=f1,f2,f3,f7,f8&fields2=f51,f53,f56,f58&ndays=1&iscr=0'];
   }
 
@@ -241,6 +250,31 @@
     const box = m.svg.parentElement;
     const hint = box.querySelector('.spark-hint') || box.appendChild(document.createElement('div'));
     hint.className = 'spark-hint';
+    box.classList.remove('legacy-axis');
+    if ((!m.line || m.line.day !== s.target) && !s.open && !s.lunch && m.history && m.history.day < s.target) {
+      const line=m.history;
+      hint.style.display='none';
+      draw(m,line,line.pre);
+      const note=box.querySelector('.line-note') || box.appendChild(document.createElement('span'));
+      note.className='line-note';
+      note.textContent=line.day+' 历史';
+      box.title=line.source+' · '+line.day+' 历史分时，非今日行情';
+      return;
+    }
+    // 旧文件没有交易日期或分钟戳，只在休市期间按采样序号预览，不伪造分钟时间。
+    if ((!m.line || m.line.day !== s.target) && !s.open && !s.lunch && m.legacy) {
+      box.classList.add('legacy-axis');
+      const pts = m.legacy, low = Math.min(...pts), span = Math.max(...pts) - low;
+      const points = pts.map((v,i) => (3 + 114*i/(pts.length-1)).toFixed(2)+','+
+        (span ? 37 - 34*(v-low)/span : 20).toFixed(2)).join(' ');
+      m.svg.innerHTML = '<polyline points="'+points+'" fill="none" stroke="#8795a9" stroke-width="1.5" vector-effect="non-scaling-stroke"/>';
+      box.title = '历史缓存缺交易日和分钟戳，按样本顺序展示，不代表今日分时';
+      hint.style.display = 'none';
+      const note = box.querySelector('.line-note') || box.appendChild(document.createElement('span'));
+      note.className='line-note';
+      note.textContent='旧缓存 · 日期未知';
+      return;
+    }
     if (!m.line || m.line.day !== s.target) {
       m.line = null;
       m.svg.replaceChildren();
@@ -295,12 +329,18 @@
     const data = window.FUND_DATA || {};
     for (const m of cards) {
       const s = session(m), saved = data.index_minutes?.[m.name];
+      if (!saved?.day && saved?.pts?.length>1 && saved.pts.every(positive)) m.legacy=saved.pts;
       acceptQuote(m, data.index_quotes?.[m.name], true);
-      if (m.svg && !m.line && !s.open && !s.lunch && saved?.day === s.target &&
+      if (m.svg && validDay(saved?.day) && saved.day<=s.target &&
           Array.isArray(saved.times) && saved.times.length === saved.pts?.length) {
         const rows = saved.times.map((t, i) => [saved.day, t, saved.pts[i]]);
-        const line = normalize(m, rows, saved.pre, saved.source, s);
-        if (line) m.line = { ...line, cached: true, official: saved.official };
+        const line = normalize(m, rows, saved.pre, saved.source, {
+          target:saved.day, today:false, open:false, expected:m.end
+        });
+        if (line) {
+          m.history={...line,cached:true,official:saved.official};
+          if(!m.line && !s.open && !s.lunch && line.day===s.target) m.line=m.history;
+        }
       }
       status(m, s);
       renderLine(m, s);
@@ -329,9 +369,12 @@
 
   async function pullLine(m, s) {
     const serial = ++m.serial;
+    let gotTencent=false;
     for (const url of candidates(m)) {
+      if(gotTencent && url.startsWith(proxy+'tminute')) continue;
       try {
         const json = await request(url);
+        if(url.startsWith('https://web.ifzq.gtimg.cn/') && json?.data?.[m.code.replace(/^rt_/, '')]?.data) gotTencent=true;
         const current = session(m);
         if (serial !== m.serial || current.key !== s.key) return;
         const line = m.symbol ? parseBars(m, json.barData?.priceBars, current) : parseChina(m, json.data, current);
@@ -342,10 +385,14 @@
           line.official = true;
         }
         m.line = line;
+        if (line.times.at(-1)===m.end && line.times.length>=m.length*.95) m.history=line;
+        m.legacy = null;
         renderLine(m, current);
         if (m.us && !current.open && !line.official) confirmClose(m, line);
         return;
-      } catch { /* 超时、无效应答都切换下一源 */ }
+      } catch (err) {
+        if ([403,429].includes(err.status) || blocked.get(new URL(url).host)>Date.now()) break;
+      }
     }
     if (serial === m.serial) renderLine(m, session(m));
   }
@@ -362,7 +409,7 @@
           if (raw && acceptQuote(m, parseQuote(m, raw))) pending.delete(m);
         }
         if (!pending.size) break;
-      } catch { /* 仅对缺失标的尝试备用源 */ }
+      } catch (err) { if ([403,429].includes(err.status)) break; }
     }
     for (const m of group) {
       m.failed = pending.has(m);
@@ -375,6 +422,7 @@
   // 阶段切换独立于常规轮询：午休与收盘各有一轮补拉，延迟市场允许等候半小时。
   const groups = [false, true].map(ap => ({ cards: cards.filter(m => m.ap === ap), failures: 0, next: 0 }));
   function tick(force = false) {
+    if (!visible()) return;
     const now = Date.now();
     for (const group of groups) {
       const due = [], lines = [];
@@ -410,7 +458,7 @@
       if (due.length && !group.busy) {
         group.busy = pullQuotes(due).finally(() => {
           group.failures = due.every(m => m.failed) ? group.failures + 1 : 0;
-          group.next = now + (group.failures >= 3 ? 30000 : 5000);
+          group.next = Date.now() + (group.failures >= 3 ? 30000 : 5000);
           group.busy = null;
         });
       }
@@ -423,7 +471,8 @@
   }
   window.addEventListener('market-cache-ready', seed);
   window.addEventListener('online', () => tick(true));
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(true); });
+  document.addEventListener('visibilitychange', () => tick());
+  new MutationObserver(() => tick()).observe(document.body,{attributes:true,attributeFilter:['data-sec']});
   const resize = new ResizeObserver(entries => {
     for (const entry of entries) {
       const m = cards.find(card => card.svg === entry.target);

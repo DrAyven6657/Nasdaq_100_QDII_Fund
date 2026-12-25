@@ -42,7 +42,14 @@ jobs:
         env:
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
 
-      - name: 提交 data.json / data.js
+      - name: 更新场内 ETF
+        run: python etf_data.py
+        continue-on-error: true
+
+      - name: 更新财经要闻
+        run: python news.py
+
+      - name: 提交数据快照
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

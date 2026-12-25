@@ -18,6 +18,9 @@
 """
 
 import urllib.request
+import urllib.error
+import urllib.parse
+import math
 import json
 import re
 import time
@@ -65,8 +68,14 @@ JS_FILE = os.path.join(_OUT_DIR, "data.js")
 KLINE_JS = os.path.join(_OUT_DIR, "kline_data.js")
 
 
+_cooldown = {}
+
+
 def fetch(url, referer="https://fund.eastmoney.com/", retry=3, raw=False):
     """GET 请求，返回 bytes（raw=True）或解码后的 str。"""
+    host = urllib.parse.urlsplit(url).hostname
+    if time.monotonic() < _cooldown.get(host, 0):
+        raise RuntimeError(f"{host} 暂停请求")
     last_err = None
     for i in range(retry):
         try:
@@ -76,7 +85,11 @@ def fetch(url, referer="https://fund.eastmoney.com/", retry=3, raw=False):
                 return data if raw else data.decode("utf-8", errors="replace")
         except Exception as e:  # noqa
             last_err = e
-            time.sleep(1.0 * (i + 1))
+            if isinstance(e, urllib.error.HTTPError) and e.code in (403, 429):
+                _cooldown[host] = float("inf")
+                break
+            if i + 1 < retry:
+                time.sleep(2 ** i)
     raise RuntimeError(f"请求失败 {url}: {last_err}")
 
 
@@ -302,6 +315,14 @@ INDEX_QUOTES = {
 # 该专用通道（_east_index_trends）一并移除，重上桌时可从同日 index.html 的移除留痕找回。
 
 
+def quote_stamp(raw):
+    match = re.match(r"(\d{4})-?(\d{2})-?(\d{2})[ T]?(\d{2}):?(\d{2})", raw or "")
+    if match:
+        y, m, d, h, minute = match.groups()
+        return f"{y}-{m}-{d}T{h}:{minute}"
+    return ""
+
+
 def fetch_index_quotes():
     """抓取六项指数卡片的实时点位与今日涨跌（点数、百分比）。
 
@@ -340,6 +361,7 @@ def fetch_index_quotes():
         result[idx] = {
             "name": f[1],
             "price": price,
+            "asof": quote_stamp(f[30]),
             "change": _fnum(31),
             "pct": _fnum(32),
         }
@@ -390,10 +412,7 @@ def fetch_us_etf_quotes():
 # 美股 ETF 三卡（2026-12-08 起弃用东财分时——它对 CF 机房成波封禁、连浏览器直连也按
 # 指纹掐）从 CNBC ts-api 拉分钟柱；指数三卡 2026-12-09 起去分时图（指数与 ETF 当日
 # 走势高度一致，线由 ETF 卡一处承担），烤库只烤 QQQ/VOO/DIA 三条线。
-# 昨收字段（pre）必须与曲线同量纲：
-#   美股 ETF -> 自己的昨日收盘（sina gb_ 快照 price−change，与烤库行情同源同拍），
-#              绝不能拿指数口径的 26454 级数字，否则页面 y 轴被撑爆、曲线画成一条直线；
-#   上证/恒科/南红 -> 实时快照 price - change（与分时同一次快照，同源同量纲）。
+# 亚洲分时优先用同源昨收。美股没有同日基准时不借用盘外报价。
 
 
 def _ny_utc_offset(dt=None):
@@ -440,150 +459,98 @@ def _cnbc_minutes(symbol):
         print(f"  [警告] CNBC 分时 {symbol} 解析失败（3 次尝试）: {last_err}")
         return None
     bars = ((j.get("barData") or {}).get("priceBars")) or []
-    off = _ny_utc_offset()
-    pts = []
-    for b in bars:
+    rows = []
+    for bar in bars:
         try:
-            v = float(b.get("close"))
-            d = datetime.datetime.fromtimestamp(int(b["tradeTimeinMills"]) / 1000,
-                                                datetime.timezone.utc) + datetime.timedelta(hours=off)
-            t = d.hour * 60 + d.minute
-        except (KeyError, TypeError, ValueError):
+            utc = datetime.datetime.fromtimestamp(int(bar["tradeTimeinMills"]) / 1000, datetime.timezone.utc)
+            stamp = utc + datetime.timedelta(hours=_ny_utc_offset(utc))
+            rows.append((stamp.date().isoformat(), stamp.hour * 60 + stamp.minute, bar["close"]))
+        except (TypeError, ValueError, KeyError, OverflowError, OSError):
             continue
-        if 570 <= t <= 960:
-            pts.append(v)
-    return pts if len(pts) >= 2 else None
+    return complete_minutes(rows, "CNBC", [(570, 960)])
 
 
-def _tencent_minutes(code):
-    """腾讯分时（A 股最稳源）：web.ifzq.gtimg.cn 分钟序列，行格式「0930 2233.18 量 额」。"""
-    try:
-        j = json.loads(fetch(f"https://web.ifzq.gtimg.cn/appstock/app/minute/query?code={code}",
-                             referer="https://gu.qq.com/"))
-        node = (j.get("data") or {}).get(code) or {}
-        d = node.get("data") or {}
-        rows = d.get("data")
-        if isinstance(rows, str):
-            rows = rows.split(";")
-        pts = []
-        for row in rows or []:
-            try:
-                pts.append(float(str(row).split()[1]))
-            except (IndexError, ValueError, TypeError):
-                continue
-        return pts if len(pts) >= 5 else None
-    except Exception as e:  # noqa
-        print(f"  [提示] 腾讯分时 {code} 不可用: {e}")
+def complete_minutes(rows, source, sessions, pre=None):
+    """只保存同一交易日的完整常规时段。分钟用当地午夜起的整数，与 market.js 一致。"""
+    days = {}
+    for day, minute, value in rows:
+        try:
+            price = float(value)
+            day = datetime.datetime.strptime(day, "%Y-%m-%d").date().isoformat()
+        except (ValueError, TypeError):
+            continue
+        if math.isfinite(price) and price > 0 and any(a <= minute <= b for a, b in sessions):
+            days.setdefault(day, {})[minute] = price
+    if not days:
         return None
+    day = max(days)
+    values = days[day]
+    times = sorted(values)
+    if (times[0] > sessions[0][0] + 1 or times[-1] != sessions[-1][1]
+            or len(times) < .95 * sum(b - a for a, b in sessions)):
+        return None
+    try:
+        pre = float(pre)
+        if not math.isfinite(pre) or pre <= 0:
+            pre = None
+    except (TypeError, ValueError):
+        pre = None
+    return dict(day=day, times=times, pts=[values[t] for t in times], source=source, pre=pre)
+
+
+def china_minutes(doc, code):
+    sessions = [(570, 720), (780, 960)] if code.startswith("hk") else [(570, 690), (780, 900)]
+    data = doc.get("data") or {}
+    rows = []
+    if code in data:
+        node = data[code]
+        day = str(node["data"]["date"])
+        if len(day) == 8:
+            day = day[:4] + "-" + day[4:6] + "-" + day[6:]
+        raw = node["data"]["data"]
+        for row in raw.split(";") if isinstance(raw, str) else raw:
+            fields = str(row).split()
+            if len(fields) >= 2 and re.fullmatch(r"\d{1,2}[0-5]\d", fields[0]):
+                t = fields[0]
+                rows.append((day, int(t[:-2]) * 60 + int(t[-2:]), fields[1]))
+        quote = (node.get("qt") or {}).get(code) or []
+        return complete_minutes(rows, "腾讯", sessions, quote[4] if len(quote) > 4 else None)
+    for row in data.get("trends") or []:
+        fields = row.split(",")
+        if len(fields) >= 2 and re.fullmatch(r"\d{4}-\d\d-\d\d[ T]\d\d:[0-5]\d", fields[0]):
+            stamp = fields[0]
+            rows.append((stamp[:10], int(stamp[11:13])*60 + int(stamp[14:16]), fields[1]))
+    return complete_minutes(rows, "东财", sessions, data.get("preClose") or data.get("prePrice"))
 
 
 def fetch_index_minutes(index_quotes=None):
-    """抓取行情卡的当日分时，供卡片迷你走势线（离线/file:// 时的静态底图）。
-
-    返回 {名称: {"pre": 昨收（与曲线同量纲）, "pts": [当日分钟价格, …]}}，
-    获取失败的项不进结果。序列不足「全天下限」（MIN_PTS）的同样视为失败——
-    绝不把上游截断的半截线写进 data.js（烤库在收盘后运行，理应拿到全天序列）。
-    源分工（2026-12-09 定稿）：
-    美股 ETF 三键（QQQ/VOO/DIA）走 CNBC 分钟柱（东财弃用）——指数三卡同日起
-      去分时图，烤库不再为它们烤线；
-      烤库班次在美东收盘后 15 小时窗内必能拿到 391 根全天柱——CNBC 只回「最近
-      15 小时」，超窗后的截断线（缺开盘段）由 MIN_PTS 拦下，沿用上一次烤库值；
-      昨收基准取 ETF 口径（sina gb_ 行的 price−change，与烤库行情同源）；
-    A 股/港股（上证/创业板/恒生科技）先走腾讯 minute/query 直连（实测最稳，
-      港股午休行自动省略），失败再退东财 trends2 经 CF（间歇 520，6 次 × 2 秒重试）；
-    南方红利低波50 用沪市 ETF 515450 的分时（腾讯 sh515450 直连 +
-    东财 1.515450 经 CF 兜底，A 股口径）；红利低波（中证 H30269）分时
-    2026-12-03 随卡片改换移除。
-    """
     import kline_data
-    # 美股 ETF 三键（2026-12-09 起指数三卡去分时图，烤库只烤 QQQ/VOO/DIA 三条线；
-    # 昨收基准=对应 ETF 的 sina 快照 price−change，与曲线同量纲）
-    us_symbols = {"QQQ": "QQQ", "VOO": "VOO", "DIA": "DIA"}
-    secids = {"上证指数": "1.000001",
-              "创业板指": "0.399006", "恒生科技": "124.HSTECH", "南方红利低波50": "1.515450"}
-    tz_codes = {"上证指数": "sh000001", "创业板指": "sz399006", "恒生科技": "hkHSTECH",
-                "南方红利低波50": "sh515450"}
-    # 各市场分时的「全天下限」点数（低于它视为抓取失败，沿用上次烤库值）：美股 391、
-    # A 股/沪市 ETF 241（含竞价行）、港股 331。上游偶发吐出截断的半截序列
-    #（东财美股归档曾长期只剩 211/391 根，更早还见过 45、200 根；CNBC 超 15 小时
-    # 留窗后的截断线约 200 出头——正是半截线），半截线入库会把卡片画成「显示一半」。
-    MIN_PTS = {"QQQ": 375, "VOO": 375, "DIA": 375,
-               "上证指数": 230, "创业板指": 230, "恒生科技": 315, "南方红利低波50": 230}
-    index_quotes = index_quotes or {}
     result = {}
-    # ── 美股 ETF 三键：CNBC 分钟柱（东财分时 2026-12-08 弃用；指数三卡同日起去线）──
-    for name, symbol in us_symbols.items():
+    for symbol in ("QQQ", "VOO", "DIA"):
         try:
-            got = _cnbc_minutes(symbol)
-        except Exception as e:  # noqa
-            got = None
-            print(f"  [警告] {name} 分时解析异常: {e}")
-        if got and len(got) >= MIN_PTS.get(name, 5):
-            pq = index_quotes.get(symbol) or {}
-            pre = None
-            if pq.get("price") is not None and pq.get("change") is not None:
-                pre = round(pq["price"] - pq["change"], 2)
-            result[name] = {"pre": pre, "pts": got}
-            print(f"  {name} 分时(CNBC {symbol}): "
-                  f"{len(got)} 个分钟点，昨收 {pre}")
-        else:
-            print(f"  [警告] {name} 分时获取失败: CNBC 上游仅 "
-                  f"{len(got) if got else 0} 根（全天应 ≥ {MIN_PTS.get(name, 5)}，"
-                  f"超 15 小时留窗或源闪断，沿用上次烤库值）")
-        time.sleep(0.3)
-    # ── A 股/港股：腾讯分时直连 → 东财 trends2 经 CF 兜底 ────────────────
-    for name, secid in secids.items():
-        got = None
-        # ① A 股/港股：腾讯分时直连
-        if not got and name in tz_codes:
-            pts = _tencent_minutes(tz_codes[name])
-            if pts and len(pts) >= MIN_PTS.get(name, 5):
-                got = (pts, None, "腾讯", 0)
-        # ② 东财 trends2 经 CF（兜底）
-        if not got:
-            last_err = None
-            for _ in range(6):  # 上游闪断 520 重试，2 秒间隔
-                try:
-                    data = json.loads(fetch(f"{kline_data.WORKER_HOST}/trends?secid={secid}", raw=True))
-                    d = data.get("data") or {}
-                    rows = d.get("trends") or []
-                    pts = []
-                    for row in rows:
-                        try:
-                            pts.append(float(row.split(",")[1]))
-                        except (IndexError, ValueError):
-                            continue
-                    if len(pts) >= MIN_PTS.get(name, 5):
-                        got = (pts, rows[0].split(",")[0][:10], "东财",
-                               float(d.get("preClose") or 0))  # 首行时间戳的日期部分
-                        break
-                    last_err = f"上游仅 {len(pts)} 根（全天应 ≥ {MIN_PTS.get(name, 5)}，疑似截断）"
-                except Exception as e:  # noqa
-                    last_err = e
-                time.sleep(2.0)
-        if got:
-            pts, minute_date, label, east_pre = got
-            # 沪市 ETF（南方红利低波50）收盘后分钟带盘后固定价格交易行（至 15:30，
-            # 腾讯实测 267 行），裁齐 A 股全天 241 行槽位，免得尾段挤在一个点上
-            if name == "南方红利低波50" and len(pts) > 241:
-                pts = pts[:241]
-            q = index_quotes.get(name) or {}
-            if q.get("price") is not None and q.get("change") is not None:
-                pre = q["price"] - q["change"]
-            else:
-                pre = east_pre or None   # 东财响应自带的 preClose（与点序列同源同量纲）
-            result[name] = {"pre": pre, "pts": pts}
-            print(f"  {name} 分时({label}): "
-                  f"{len(pts)} 个分钟点，昨收 {pre}")
-        else:
-            print(f"  [警告] {name} 分时获取失败: {last_err}")
-        time.sleep(0.3)
+            line = _cnbc_minutes(symbol)
+            if line:
+                result[symbol] = line
+        except Exception as exc:
+            print(f"  {symbol} 分时失败: {exc}")
+        time.sleep(.3)
+    for name, code, secid in [
+        ("上证指数", "sh000001", "1.000001"), ("创业板指", "sz399006", "0.399006"),
+        ("恒生科技", "hkHSTECH", "124.HSTECH"), ("南方红利低波50", "sh515450", "1.515450")
+    ]:
+        urls = [f"https://web.ifzq.gtimg.cn/appstock/app/minute/query?code={code}",
+                f"{kline_data.WORKER_HOST}/trends?secid={secid}"]
+        for url in urls:
+            try:
+                doc = json.loads(fetch(url, referer="https://gu.qq.com/", retry=1, raw=True))
+                line = china_minutes(doc, code)
+                if line:
+                    result[name] = line
+                    break
+            except Exception as exc:
+                print(f"  {name} 分时获取失败: {exc}")
+        time.sleep(.4)
     return result
-
-
-# ---------------------------------------------------------------- 指数日K（kline_data.js）
-# 抓取逻辑（含纳指100 的 QQQ 历史拼接，见 kline_data.py 模块文档）统一放在 kline_data.py，
-# 这里只负责调用，避免两处数据生成入口口径不一致。
 
 
 def write_kline_data():
@@ -884,7 +851,9 @@ def main():
         try:
             old_m = (json.load(open(OUT_FILE, encoding="utf-8")).get("index_minutes") or {})
             for k, v in old_m.items():
-                index_minutes.setdefault(k, v)
+                if isinstance(v, dict) and (k not in index_minutes or
+                        (v.get("times") and v.get("day", "") > index_minutes[k]["day"])):
+                    index_minutes[k] = v
         except Exception:
             pass
     for dead in ("黄金9999", "日经225", "韩国综合", "红利低波"):

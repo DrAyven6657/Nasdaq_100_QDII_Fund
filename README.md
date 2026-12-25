@@ -6,7 +6,13 @@
 [![deploy](https://img.shields.io/badge/部署-Cloudflare_Pages-blueviolet?style=flat-square)](https://nasdaq-100-qdii-fund.pages.dev/)
 [![数据日更](https://github.com/DrAyven6657/Nasdaq_100_QDII_Fund/actions/workflows/update.yml/badge.svg)](https://github.com/DrAyven6657/Nasdaq_100_QDII_Fund/actions/workflows/update.yml)
 
-一个**零成本、无需服务器**的静态网页：监控纳斯达克100 / 标普500 / 纳指科技 QDII 基金（场外 A 类）的申购状态与限购额度，配一格实时行情面板（美国组＝纳指100 / 标普500 / 道琼斯 + QQQ / VOO / DIA 三张全天候 ETF 卡 + 恐慌指数 VIX 通栏；中国组＝上证指数 / 创业板指 / 恒生科技 / 南方红利低波50 / 台湾加权）、六年指数加三十年级别美股的日 K 复盘与历史定投回测。暗色 / 亮色主题自适应，每日定时自动更新，数据抓取纯 Python 标准库实现。
+指数罗盘是一个面向 QDII 基金的静态行情看板。默认亮色，可手动切换暗色。打开 `public/index.html` 即可浏览本地快照。
+
+- **决策总览**展示场外申购额度、指数走势、VIX 历史百分位和财经要闻。纳指100额度排除纳指科技，标普500额度排除等权基金。
+- **场内 ETF**展示沪深上市的纳指系列基金，支持分类、逐只分时和折溢价排序。参考折溢价使用已披露单位净值，受净值时差影响，不代表实时 IOPV 溢价率。
+- **全球行情、基金监测、持仓分析、历史复盘、定投回测**均从左侧导航进入。
+
+Cloudflare Pages 自动发布 `main` 分支的 `public/`。独立 Worker 提供部分行情代理和定时调度。运行 `python etf_data.py` 更新场内快照，`python news.py` 更新财经要闻，`python -B -m unittest test_etf test_news` 执行离线测试。详见[行情检查记录](行情检查.md)。
 
 > 🌐 **在线访问：[https://www.chitong-indextracking.xyz/](https://www.chitong-indextracking.xyz/)**
 >（同站备用：[https://nasdaq-100-qdii-fund.pages.dev/](https://nasdaq-100-qdii-fund.pages.dev/)）
@@ -49,13 +55,13 @@
 | 角色 | 载体 | 职责 |
 |---|---|---|
 | 前端托管 | Cloudflare Pages（发布 public/ 目录、绑定自有域名） | 页面、样式、图表渲染全部在访客浏览器本地完成 |
-| 实时代理 + 定时调度 | Cloudflare Worker（v3.13，`docs/` 有逐版归档） | 九条路由的行情跨域代理（新浪 / 腾讯 / 东财 / CNBC / Yahoo）；烤库窗口由 cron 每 10 分钟醒一次，按「分班窗口 + 收盘钟 + 本班未烤过」三道闸判定后经 GitHub API 发 `workflow_dispatch`：美股班（北京 05:10-09:00，纽约钟 ≥16:05）与下午班（北京 16:30-18:00，A 股/港股收盘托底）。三把钥匙：`GH_TOKEN`（fine-grained PAT，Actions: Read and write）、`DISPATCH_KEY`（手动测试口令）与可选的 `ALERT_WEBHOOK`（发令失败/缺 token 等告警 webhook，v3.13 新增） |
+| 实时代理 + 定时调度 | Cloudflare Worker（独立部署） | 九条路由的行情跨域代理（新浪 / 腾讯 / 东财 / CNBC / Yahoo）；烤库窗口由 cron 每 10 分钟醒一次，按「分班窗口 + 收盘钟 + 本班未烤过」三道闸判定后经 GitHub API 发 `workflow_dispatch`：美股班（北京 05:10-09:00，纽约钟 ≥16:05）与下午班（北京 16:30-18:00，A 股/港股收盘托底）。三把钥匙：`GH_TOKEN`（fine-grained PAT，Actions: Read and write）、`DISPATCH_KEY`（手动测试口令）与可选的 `ALERT_WEBHOOK`（发令失败/缺 token 等告警 webhook，v3.13 新增） |
 | 定时抓取 | GitHub Actions | 收到 dispatch 或自家 cron 后运行 `scrape.py` + `kline_data.py`：22 只基金的净值 / 申购状态 / 限购额度、六指数历史日 K、VIX 全历史、QQQ 持仓表（北京时间 05:00 起每日首个班次抓一次）与行情卡快照分时，提交进仓库 |
 | 手动入口 | 本机 `启动.bat` / `scrape.py` | 随时双击立即更新一次数据并打开页面 |
 
 Worker 九条路由：根路由转发新浪实时行情（GBK 原样 + 跨域头）；`/kline` 转发历史日 K（新浪 / 新浪美股 / 东财 / Yahoo，`vendor=yahoo` 供 ^VIX 全历史与纳指拼接前缀）；`/trends` 转发东财分时；`/quote` 转发东财实时快照；`/tminute` 转发腾讯 A 股分钟线（分时主源）；`/apquote` / `/apchart` 转发 CNBC 亚太与美股 ETF 快照、分钟柱（符号走白名单，v3.12 起放行 `?symbols=` 参数）；`/ytest` 为 Yahoo 可达性自检；`/dispatch` 是烤库手动测试口（`?key=` 须与 `DISPATCH_KEY` 一致）。
 
-> **更换 Worker 域名只需改四处**：`kline_data.py` 顶部的 `WORKER_HOST`，`index.html` 内的 `RT_PROXY`、`AP_PROXY`、`SNAP_PROXY`（抓取脚本复用前者的常量），其余代码零改动。
+> 更换 Worker 域名时同步检查 `kline_data.py`、`public/market.js`、`public/index.html`。
 
 ## 🚀 快速开始
 

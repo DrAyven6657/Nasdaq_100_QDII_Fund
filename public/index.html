@@ -5,15 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#f5f6f8">
 <title>指数罗盘 · 行情 · 额度 · 温度</title>
-<script>
-/* 亮暗皮肤引导：先读记忆，其次跟系统偏好。类名要在首帧前落位，避免闪白/闪黑 */
-(function () {
-  var t = null;
-  try { t = localStorage.getItem('theme'); } catch (e) {}
-  if (!t && window.matchMedia) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-  if (t === 'dark') document.documentElement.classList.add('dark');
-})();
-</script>
 <style>
   :root {
     color-scheme: light;
@@ -527,6 +518,7 @@
   .mbtn { display: none; }
   /* 四板块显隐：默认全隐，路由脚本按 body[data-sec] 放行其一 */
   .page { display: none; }
+  body[data-sec="etf"] #sec-etf,
   body[data-sec="monitor"] #sec-monitor,
   body[data-sec="fund"]    #sec-fund,
   body[data-sec="kline"]   #sec-kline,
@@ -613,16 +605,17 @@
   @media (max-width: 760px) { body.side-open .side-backdrop { opacity: 1; pointer-events: auto; } }
   @media (min-width: 761px) { .side-backdrop { display: none; } }
 </style>
+<link rel="stylesheet" href="compass.css">
 </head>
 <body>
 <div class="container">
   <header>
     <button class="mbtn" id="side-open" type="button" aria-label="唤出菜单" title="唤出菜单">☰</button>
     <div>
-      <h1>指数罗盘</h1>
+      <h1 id="viewTitle">决策总览</h1>
     </div>
     <div class="hdr-actions">
-      <button class="theme-btn" id="theme-btn" type="button">🌙 暗色</button>
+      <button class="theme-btn" id="theme-btn" type="button">暗色</button>
       <div class="bj-clock" title="北京时间（走表）">
         <span class="lab">北京时间</span>
         <span class="tm" id="bj-clock-hm">--:--</span>
@@ -640,14 +633,82 @@
 
   <!-- ── v2 改版：左侧板块菜单（单页三板块切换；显隐规则见 CSS 尾注，路由脚本在文件末尾）── -->
   <aside class="side" id="side" aria-label="板块菜单">
-    <button class="side-collapse" id="side-collapse" type="button" title="收起菜单">«</button>
-    <button class="side-item active" data-sec="monitor" data-tip="行情监控" type="button"><span class="ic">📊</span><span class="lb">行情监控</span></button>
-    <button class="side-item" data-sec="fund" data-tip="基金额度" type="button"><span class="ic">💰</span><span class="lb">基金额度</span></button>
-    <button class="side-item" data-sec="kline" data-tip="K线与定投" type="button"><span class="ic">📈</span><span class="lb">K线与定投</span></button>
-    <button class="side-item" data-sec="holdings" data-tip="持仓" type="button"><span class="ic">🧺</span><span class="lb">持仓</span></button>
+    <a class="brand" href="#home" aria-label="指数罗盘首页">
+      <svg viewBox="0 0 40 40" width="38" height="38" fill="none"><circle cx="20" cy="20" r="17" stroke="currentColor" stroke-width="2.5" stroke-dasharray="22 4.7" transform="rotate(8 20 20)"/><path d="M30 9 23 23 10 31 17 17Z" fill="currentColor"/><path d="m17 17 6 6-13 8Z" fill="var(--strong)"/><circle cx="20" cy="20" r="2" fill="var(--card)"/></svg>
+      <span>指数罗盘<small>INDEX COMPASS</small></span></a>
+    <small class="nav-label">工作台</small>
+    <button class="side-item" data-sec="home" data-tip="决策总览" aria-label="决策总览"><span class="ic"></span><span class="lb">决策总览</span></button>
+    <button class="side-item" data-sec="monitor" data-tip="全球行情" aria-label="全球行情"><span class="ic"></span><span class="lb">全球行情</span></button>
+    <small class="nav-label">基金研究</small>
+    <button class="side-item" data-sec="etf" data-tip="场内 ETF" aria-label="场内 ETF"><span class="ic"></span><span class="lb">场内 ETF</span></button>
+    <button class="side-item" data-sec="fund" data-tip="基金监测" aria-label="基金监测"><span class="ic"></span><span class="lb">基金监测</span></button>
+    <button class="side-item" data-sec="holdings" data-tip="持仓分析" aria-label="持仓分析"><span class="ic"></span><span class="lb">持仓分析</span></button>
+    <small class="nav-label">策略分析</small>
+    <button class="side-item" data-sec="kline" data-tip="历史复盘" aria-label="历史复盘"><span class="ic"></span><span class="lb">历史复盘</span></button>
+    <button class="side-item" data-sec="dca" data-tip="定投回测" aria-label="定投回测"><span class="ic"></span><span class="lb">定投回测</span></button>
+    <div id="watch" hidden></div>
+    <div class="side-info">基金数据更新于<br><time id="stamp">—</time></div>
+    <button class="side-collapse" id="side-collapse" aria-label="切换侧栏"></button>
   </aside>
   <div class="side-backdrop" id="side-backdrop"></div>
 
+  <section class="page" id="sec-home" aria-label="决策总览">
+    <div id="kpis"></div>
+    <article class="sheet headlines">
+      <div class="news-bar">
+        <h2>财经要闻</h2>
+        <div id="leadNews">暂无新闻快照</div>
+        <button id="moreNews" aria-controls="otherNews" aria-expanded="false">展开</button>
+      </div>
+      <div id="otherNews" hidden></div>
+    </article>
+    <div class="desk">
+      <article class="sheet trend">
+        <div class="row"><select aria-label="选择指数" id="benchmark"></select>
+          <div class="ranges"><button data-days="21">1月</button><button data-days="63" class="chosen">3月</button><button data-days="126">半年</button><button data-days="252">1年</button></div>
+        </div>
+        <div class="readout"><strong id="closeVal">—</strong><b id="move"></b><small id="asof"></small></div>
+        <div id="historyPlot" role="img" aria-label="指数收盘走势"></div>
+      </article>
+      <article class="sheet risk">
+        <div class="row"><h2>市场情绪</h2><a href="#monitor">VIX 指数 ↗</a></div>
+        <div class="meter">
+          <svg viewBox="0 0 260 150" id="arc" aria-hidden="true"></svg>
+          <div><strong id="vol">—</strong><b id="band"></b></div>
+        </div>
+        <div class="row rank"><span>近一年历史百分位</span><strong id="rank">—</strong></div>
+        <small id="vdate"></small>
+      </article>
+      <article class="sheet brief"><div class="row"><h2>今日速览</h2><a href="#fund" id="viewFunds">查看基金 ↗</a></div>
+        <div id="digest"></div>
+      </article>
+      <article class="sheet allocation"><div class="row"><h2>申购状态分布</h2><small>场外 A 类</small></div>
+        <div id="mix"></div>
+      </article>
+    </div>
+    <article class="sheet quota-sheet">
+      <div class="row"><h2>可申购基金明细</h2><button id="allBuy">查看全部可申购基金 ↗</button></div>
+      <div id="quotaList"></div>
+      <small>按天天基金渠道公布的单日限额相加。未公布数值的基金不计入合计，实际额度以申购页面为准。</small>
+    </article>
+    <small id="sourceNote"></small>
+  </section>
+  <section class="page" id="sec-etf" aria-label="场内纳指 ETF">
+    <article class="sheet etf-head">
+      <div class="row"><h2>纳指 ETF 行情</h2><button id="etfRefresh">刷新行情</button></div>
+      <div id="etfStatus" role="status">读取行情缓存…</div>
+      <div class="row etf-tools">
+        <div class="ranges" id="etfTabs"><button data-group="全部" aria-pressed="true">全部</button><button data-group="纳指100">纳指100</button><button data-group="纳指科技">纳指科技</button><button data-group="其他纳指">其他纳指</button></div>
+        <select id="etfSort" aria-label="行情排序"><option value="code">按代码排序</option><option value="premium">折溢价从低到高</option><option value="change">涨幅从高到低</option></select>
+      </div>
+    </article>
+    <div id="etfRows"></div>
+    <div class="sheet etf-help"><b>如何看折溢价</b>
+      <p>参考折溢价 =（场内成交价 ÷ 已披露单位净值 − 1）× 100%。正数表示溢价，负数表示折价。</p>
+      <p>跨境基金净值披露有时差，参考值不代表实时 IOPV 折溢价。缺少净值、净值晚于报价或相隔超过 7 天时不计算。日内区间标记成交价在最低与最高价之间的位置。首笔成交前不连线，横向虚线表示昨收。</p>
+      <div id="etfSource"></div>
+    </div>
+  </section>
   <section class="page" id="sec-monitor" aria-label="行情监控">
   <div class="quotes quotes-band">
     <div class="zone-head zone-us"><i></i>美国</div>
@@ -842,10 +903,14 @@
       <button data-filter="idx" data-val="all" class="active">全部</button>
       <button data-filter="idx" data-val="纳指100">纳斯达克100</button>
       <button data-filter="idx" data-val="标普500">标普500</button>
+      <button data-filter="idx" data-val="标普500等权">标普500等权</button>
       <button data-filter="idx" data-val="纳指科技">纳指科技</button>
     </span>
     <span class="grp">
-      <button class="dca-btn" id="goto-dca" type="button" title="跳转到「K线与定投」板块的定投模拟">📈 定投模拟</button>
+      <select id="availability" aria-label="申购状态">
+        <option value="all">全部状态</option><option value="buy">可申购</option><option value="pause">暂停申购</option><option value="limit">限额申购</option><option value="open">开放申购</option>
+      </select>
+      <button class="dca-btn" id="goto-dca" type="button" title="跳转到「K线与定投」板块的定投模拟">定投模拟</button>
     </span>
     <span class="meta" id="updated"></span>
   </div>
@@ -872,8 +937,8 @@
 
   <section class="page" id="sec-kline" aria-label="K线与定投">
     <div class="subtabs" id="subtabs">
-      <button data-sub="kline" class="active" type="button">📈 K线复盘</button>
-      <button data-sub="dca" type="button">💰 定投模拟</button>
+      <button data-sub="kline" class="active" type="button">K线复盘</button>
+      <button data-sub="dca" type="button">定投模拟</button>
     </div>
     <div id="sub-kline">
   <div class="kline-title" id="kline-title">指数日K线<span class="kline-note" id="kline-note"></span></div>
@@ -1060,7 +1125,7 @@
        渐变胶囊名单做精确读数，「前10 vs 其余」由合计行一行说清。菜单常驻：
        data.js 没有 qqq_holdings 或行数不足时显示空态，不整页消失。 -->
   <div class="hold-empty" id="hold-empty">
-    <div class="hold-empty-ic">🧺</div>
+    <div class="hold-empty-ic"></div>
     <div class="hold-empty-t">数据未就绪</div>
     <div class="hold-empty-d">持仓数据由每日烤库任务写入 data.js 的 qqq_holdings 块（QQQ 实仓 · Invesco 披露 · T-1）；拿到新数据后本板块自动点亮，届时无需手动刷新。</div>
   </div>
@@ -1182,6 +1247,7 @@ const fmt = (v, d = '-') => (v === null || v === undefined || v === '') ? d : v;
 const fmtNav = (v) => (v === null || v === undefined) ? '—' : v.toFixed(4);
 
 function idxLabel(i) {
+  if (i === '标普500等权') return '<span class="tag idx500">标普500等权</span>';
   if (i === '标普500') return '<span class="tag idx500">标普500</span>';
   if (i === '纳指科技') return '<span class="tag idxtech">纳指科技</span>';
   return '<span class="tag idx100">纳指100</span>';
@@ -1221,13 +1287,22 @@ function feeCell(f) {
   return `<span>${annual}</span>${sub ? `<div class="muted" style="font-size:11px">${sub}</div>` : ''}`;
 }
 
+function fundState(f) {
+  const status = f.otc_status || '';
+  if (status.includes('暂停')) return 'pause';
+  if (status.includes('限')) return 'limit';
+  if (status.includes('开放')) return 'open';
+  return 'other';
+}
 function matchFilter(f) {
+  const mode = document.getElementById('availability').value;
+  if (mode === 'buy' ? !isBuyable(f) : mode !== 'all' && mode !== fundState(f)) return false;
   if (idxFilter !== 'all' && f.index !== idxFilter) return false;
   return true;
 }
 
-const idxOrder = { '纳指100': 0, '标普500': 1, '纳指科技': 2 };
-const idxTitle = { '纳指100': '纳斯达克100', '标普500': '标普500', '纳指科技': '纳指科技' };
+const idxOrder = { '纳指100': 0, '标普500': 1, '纳指科技': 2, '标普500等权': 3 };
+const idxTitle = { '纳指100': '纳斯达克100', '标普500': '标普500', '纳指科技': '纳指科技', '标普500等权': '标普500等权' };
 
 // 解析限购金额为数值（"10元"→10，"100元"→100，"1万元"→10000），无法解析返回 -1
 function limitToNum(s) {
@@ -1256,7 +1331,7 @@ function innerCompare(a, b) {
 }
 
 // 申购状态分组，与状态列展示口径一致：含「暂停」= 不可申购，其余（开放/限大额）= 可申购
-const isBuyable = f => !(f.otc_status || '').includes('暂停');
+const isBuyable = f => ['limit','open'].includes(fundState(f));
 function otcCompare(a, b) {
   const ba = isBuyable(a), bb = isBuyable(b);
   if (ba !== bb) return ba ? -1 : 1;
@@ -1390,8 +1465,15 @@ updateSparkAxis();
 setInterval(() => updateSparkAxis(), 3600000);
 
 function applyData(d) {
-  window.FUND_DATA = d;
-  DATA = d.funds || [];
+  // 旧快照把等权基金归在标普500下。统一分类后再计算额度和筛选明细。
+  DATA = (d.funds || []).map(f => {
+    if (f.code === '096001' || (f.index === '标普500' && /等权/.test(f.name)))
+      return {...f,index:'标普500等权'};
+    if (f.code === '017091' || (f.index === '纳指100' && /纳(?:指|斯达克)(?:100)?科技/.test(f.name)))
+      return {...f,index:'纳指科技'};
+    return f;
+  });
+  window.FUND_DATA = {...d, funds:DATA};
   document.getElementById('updated').textContent = '更新于 ' + (d.updated || '—');
   window.dispatchEvent(new Event('market-cache-ready'));
   render();
@@ -1488,24 +1570,23 @@ window.__klineBoot = function () {
   })();
 })();
 </script>
-<script src="market.js?v=20261224-1"></script>
+<script src="market.js?v=20261226-2"></script>
 
 <script>
-/* 亮暗开关：记忆写回 localStorage；日K图表模块监听 themechange 自行重画 */
+/* 亮暗开关：每次打开默认亮色；日K图表模块监听 themechange 自行重画 */
 (function () {
   var btn = document.getElementById('theme-btn');
   if (!btn) return;
   var META = document.querySelector('meta[name="theme-color"]');
   var paint = function () {
     var dark = document.documentElement.classList.contains('dark');
-    btn.textContent = dark ? '☀️ 亮色' : '🌙 暗色';
+    btn.textContent = dark ? '亮色' : '暗色';
     btn.title = dark ? '点此切回亮色' : '点此进入暗色';
     if (META) META.setAttribute('content', dark ? '#0b1220' : '#f5f6f8');
   };
   paint();
   btn.addEventListener('click', function () {
     var dark = document.documentElement.classList.toggle('dark');
-    try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch (e) {}
     paint();
     window.dispatchEvent(new Event('themechange'));
   });
@@ -1592,6 +1673,8 @@ window.__klineBoot = function () {
     }
     paint(q);
     paintHist(closes, q.last);
+    window.compassVix = {q, band:bandOf(q.last)[1], closes};
+    window.dispatchEvent(new Event('vixchange'));
   }
 
   function paintHist(closes, cur) {
@@ -1656,11 +1739,18 @@ window.__klineBoot = function () {
       badge.className = 'rt-badge ' + ((open && !q.delayed) ? 'open' : 'closed');
     }
   }
+  let nextVix = 0;
   async function pull() {
+    if (document.hidden || !navigator.onLine || !['home','monitor'].includes(document.body.dataset.sec) || Date.now()<nextVix) return;
+    nextVix = Date.now() + SNAP_MS;
     for (const url of [SNAP_PROXY, SNAP_URL]) {
       const ctrl = new AbortController(), timeout = setTimeout(() => ctrl.abort(), 8000);
       try {
         const r = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+        if ([403,429].includes(r.status)) {
+          nextVix = Date.now() + Math.max(900, Number(r.headers.get('Retry-After'))||0)*1000;
+          break;
+        }
         if (!r.ok) continue;
         const data = await r.json();
         const q = data.FormattedQuoteResult.FormattedQuote.find(x => x.symbol === '.VIX');
@@ -1685,6 +1775,8 @@ window.__klineBoot = function () {
   render();
   pull();
   setInterval(pull, SNAP_MS);
+  document.addEventListener('visibilitychange',pull);
+  new MutationObserver(pull).observe(document.body,{attributes:true,attributeFilter:['data-sec']});
 })();
 </script>
 
@@ -2129,7 +2221,7 @@ window.__dcaBoot = prepSeries;
    板块/页签还原。收起状态记忆在 localStorage。 */
 (function () {
   var body = document.body;
-  var SECS = ['monitor', 'fund', 'kline', 'holdings'];
+  var SECS = ['home', 'monitor', 'etf', 'fund', 'kline', 'holdings'];
   function isMobile() { return window.matchMedia && matchMedia('(max-width: 760px)').matches; }
 
   // 旧版 vix_hist 缺少交易日，共用一次日线请求；图表仍在切入 K 线页时初始化。
@@ -2149,7 +2241,7 @@ window.__dcaBoot = prepSeries;
     }
     return dailyRequest;
   }
-  if (!window.FUND_DATA?.vix_hist_day) loadDaily().catch(() => {});
+  loadDaily().catch(() => { document.getElementById('historyPlot').textContent = '日线数据暂不可用'; });
 
   let klineState = '';
   function ensureKlineData() {
@@ -2173,12 +2265,18 @@ window.__dcaBoot = prepSeries;
     });
   }
 
+  function markSection() {
+    const current = body.dataset.sec === 'kline' ? body.dataset.sub || 'kline' : body.dataset.sec;
+    document.querySelectorAll('.side-item').forEach(b => {
+      b.classList.toggle('active', b.dataset.sec === current);
+      if (b.dataset.sec === current) document.getElementById('viewTitle').textContent = b.dataset.tip;
+    });
+  }
   function setSec(sec, writeHash) {
+    if (body.dataset.sec !== sec) window.scrollTo(0,0);
     if (SECS.indexOf(sec) < 0) sec = 'monitor';
     body.setAttribute('data-sec', sec);
-    document.querySelectorAll('.side-item').forEach(function (b) {
-      b.classList.toggle('active', b.dataset.sec === sec);
-    });
+    markSection();
     if (isMobile()) body.classList.remove('side-open');
     if (sec === 'kline') {
       ensureKlineData();
@@ -2193,6 +2291,7 @@ window.__dcaBoot = prepSeries;
   function setSub(sub, writeHash) {
     sub = (sub === 'dca') ? 'dca' : 'kline';
     body.setAttribute('data-sub', sub);
+    markSection();
     document.querySelectorAll('#subtabs button').forEach(function (b) {
       b.classList.toggle('active', b.dataset.sub === sub);
     });
@@ -2209,13 +2308,19 @@ window.__dcaBoot = prepSeries;
     else if (h === 'kline') { setSec('kline', false); setSub('kline', false); }
     else if (h === 'fund') { setSec('fund', false); }
     else if (h === 'holdings') { setSec('holdings', false); }
-    else { setSec('monitor', false); }
+    else if (h === 'etf') { setSec('etf', false); }
+    else if (h === 'monitor') { setSec('monitor', false); }
+    else { setSec('home', false); }
   }
   window.addEventListener('hashchange', route);
 
   /* 左侧菜单：点击切板块（写入 hash）；收起状态记忆；抽屉唤出/遮罩关闭 */
   document.querySelectorAll('.side-item').forEach(function (b) {
-    b.addEventListener('click', function () { setSec(b.dataset.sec, true); });
+    b.addEventListener('click', function () {
+      const key = b.dataset.sec;
+      if (key === 'dca' || key === 'kline') setSub(key, false);
+      setSec(key === 'dca' ? 'kline' : key, true);
+    });
   });
   var collapsed = false;
   try { collapsed = localStorage.getItem('side.collapsed') === '1'; } catch (e) {}
@@ -2255,7 +2360,7 @@ window.__dcaBoot = prepSeries;
     setSub('dca', true);
   });
 
-  route();   // 首次进入：按当前 hash 落位（无 hash → 监控板块）
+  route();   // 首次进入：按当前 hash 落位（无 hash → 总览）
 })();
 </script>
 
@@ -2296,5 +2401,9 @@ window.__dcaBoot = prepSeries;
   apply();
 })();
 </script>
+<script src="news.js"></script>
+<script src="compass.js"></script>
+<script src="etf-data.js"></script>
+<script src="etf.js"></script>
 </body>
 </html>

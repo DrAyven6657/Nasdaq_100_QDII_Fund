@@ -45,6 +45,10 @@ if errorlevel 1 (
     exit /b 1
 )
 
+echo Updating exchange ETFs ...
+%PY% etf_data.py
+echo Updating news ...
+%PY% news.py
 echo [2/2] Opening the page in your browser ...
 start "" "%~dp0public\index.html"
 echo.
