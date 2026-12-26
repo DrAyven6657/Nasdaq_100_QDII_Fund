@@ -1,12 +1,12 @@
 window.COMPASS_NEWS = {
-  "updated": "2026-12-26 05:13",
+  "updated": "2026-12-26 10:11",
   "items": [
     {
       "priority": 3,
-      "title": "圣诞节美股债市全天休市，汇市清淡交投，下周一恢复交易",
-      "url": "https://finance.sina.com.cn/stock/usstock/c/2026-12-26/doc-inkfksqh0681560.shtml",
+      "title": "12月26日隔夜要闻：美股圣诞休市 汇市清淡交投 伊朗寻求摆脱对原油出口的依赖",
+      "url": "https://finance.sina.com.cn/stock/usstock/c/2026-12-26/doc-inkfmcek6742923.shtml",
       "topic": "交易安排",
-      "time": "2026-12-26 01:19"
+      "time": "2026-12-26 06:18"
     },
     {
       "priority": 2,
