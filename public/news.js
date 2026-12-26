@@ -1,5 +1,5 @@
 window.COMPASS_NEWS = {
-  "updated": "2026-12-26 10:11",
+  "updated": "2026-12-26 22:43",
   "items": [
     {
       "priority": 3,
@@ -28,6 +28,13 @@ window.COMPASS_NEWS = {
       "url": "https://finance.sina.com.cn/jjxw/2026-12-25/doc-inkfirau0926716.shtml",
       "topic": "政策动态",
       "time": "2026-12-25 15:19"
+    },
+    {
+      "priority": 1,
+      "title": "AI一旦“熄火”美国经济会怎样？德银推演：GDP骤降，美联储或被迫降息100-150基点！",
+      "url": "https://finance.sina.com.cn/stock/hkstock/hkstocknews/2026-12-26/doc-inkfnesc5856487.shtml",
+      "topic": "政策预期",
+      "time": "2026-12-26 17:42"
     }
   ]
 };
